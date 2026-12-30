@@ -6,15 +6,7 @@ import {
     type SoundId,
     syncActiveTracks,
 } from './ambient-audio.ts'
-import {
-    getRainStatus,
-    mountRainScene,
-    type RainDensity,
-    type RainMode,
-    setRainScene,
-    weatherRainDensity,
-} from './rain-window.ts'
-import { getWeatherWallpaperStatus, mountWeatherWallpaper, setWeatherWallpaperFollow } from './weather-wallpaper.ts'
+import { getRainStatus, mountRainScene, type RainDensity, type RainMode, setRainScene } from './rain-window.ts'
 import { readAddonConfig, setSoundscapePrefs, type SoundscapePrefs } from './addon-store.ts'
 import { showAddonToast } from './addon-toast.ts'
 import {
@@ -45,7 +37,6 @@ const SOUND_LIST: Array<{ id: SoundId; label: string }> = [
 const RAIN_MODES: Array<{ id: RainMode; label: string }> = [
     { id: 'off', label: '关' },
     { id: 'window', label: '雨窗' },
-    { id: 'weather', label: '跟随天气' },
 ]
 
 const prefs = readPrefs()
@@ -64,8 +55,6 @@ export function initSoundscape(): void {
     initialized = true
     mountSoundscape()
     mountRainScene()
-    mountWeatherWallpaper()
-    document.addEventListener('addon-weather-condition', applyRainScene)
     syncRainVisual()
     syncChrome()
 }
@@ -125,7 +114,7 @@ export function runSoundscapeCommand(type: string, value?: string): void {
         void applyPreset(value, false)
         return
     }
-    if (type === 'rain' && (value === 'off' || value === 'window' || value === 'weather')) {
+    if (type === 'rain' && (value === 'off' || value === 'window')) {
         prefs.rainMode = value
         persistPrefs()
         syncRainVisual()
@@ -235,7 +224,7 @@ function mountSoundscape(): void {
         }
 
         const nextMode = target.dataset.rainMode
-        if (nextMode === 'off' || nextMode === 'window' || nextMode === 'weather') {
+        if (nextMode === 'off' || nextMode === 'window') {
             prefs.rainMode = nextMode
             persistPrefs()
             syncRainVisual()
@@ -259,26 +248,6 @@ function mountSoundscape(): void {
             placePanel()
         }
     })
-
-    document.addEventListener('addon-weather-status', () => {
-        syncChrome()
-        if (panelOpen) {
-            placePanel()
-        }
-    })
-
-    const weatherIcon = document.querySelector('.weather-icon')
-    if (weatherIcon) {
-        const weatherObserver = new MutationObserver(() => {
-            if (prefs.rainMode === 'weather') {
-                syncRainVisual()
-            }
-        })
-        weatherObserver.observe(weatherIcon, {
-            attributes: true,
-            attributeFilter: ['id'],
-        })
-    }
 
     document.addEventListener('pointerdown', (event) => {
         if (!panelOpen) {
@@ -506,12 +475,11 @@ async function toggleMaster(): Promise<void> {
 }
 
 function syncRainVisual(): void {
-    setWeatherWallpaperFollow(prefs.rainMode === 'weather')
     applyRainScene()
 }
 
 function applyRainScene(): void {
-    setRainScene(prefs.rainMode, prefs.rainMode === 'weather' ? weatherRainDensity() : prefs.rainDensity)
+    setRainScene(prefs.rainMode, prefs.rainDensity)
 }
 
 function syncChrome(): void {
@@ -556,7 +524,7 @@ function syncChrome(): void {
 
     const status = document.querySelector<HTMLElement>('#addon-soundscape-panel .addon-rain-status')
     if (status) {
-        status.textContent = [getWeatherWallpaperStatus(), getRainStatus()].filter(Boolean).join(' · ')
+        status.textContent = getRainStatus()
         status.hidden = status.textContent.length === 0
     }
 

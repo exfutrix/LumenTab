@@ -2,15 +2,11 @@ import { readAddonConfig } from './addon-store.ts'
 
 type SoundscapeModule = typeof import('./soundscape.ts')
 
-const BOOT_CLASS = 'addon-weather-boot'
-const BOOT_TIMEOUT_MS = 5000
-
 let loadedModule: SoundscapeModule | null = null
 let loadPromise: Promise<SoundscapeModule> | null = null
-let fallbackBootTimer: ReturnType<typeof setTimeout> | undefined
 
 interface SavedBootPrefs {
-    rainMode: 'off' | 'window' | 'weather'
+    rainMode: 'off' | 'window'
     pomodoroAutoAudio: boolean
 }
 
@@ -30,22 +26,10 @@ export function loadSoundscape(): Promise<SoundscapeModule> {
         loadPromise = import('./soundscape.ts').then((mod) => {
             loadedModule = mod
             mod.initSoundscape()
-            if (fallbackBootTimer !== undefined) {
-                globalThis.clearTimeout(fallbackBootTimer)
-                fallbackBootTimer = undefined
-            }
             return mod
         })
     }
     return loadPromise
-}
-
-function holdWeatherBootEarly(): void {
-    document.documentElement.classList.add(BOOT_CLASS)
-    fallbackBootTimer = globalThis.setTimeout(() => {
-        document.documentElement.classList.remove(BOOT_CLASS)
-        document.getElementById('background-wrapper')?.classList.remove('hidden')
-    }, BOOT_TIMEOUT_MS)
 }
 
 function mountSoundscapeButton(): void {
@@ -71,10 +55,7 @@ function mountSoundscapeButton(): void {
 }
 
 const initial = readBootPrefs()
-if (initial.rainMode === 'weather') {
-    holdWeatherBootEarly()
-    void loadSoundscape()
-} else if (initial.rainMode === 'window') {
+if (initial.rainMode === 'window') {
     globalThis.setTimeout(() => {
         void loadSoundscape()
     }, 0)

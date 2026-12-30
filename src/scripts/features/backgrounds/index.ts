@@ -62,7 +62,6 @@ let fadeinTimeout: ReturnType<typeof setTimeout>
 
 const formBackgroundUserColl = networkForm('f_background-user-coll')
 const formBackgroundUserSearch = networkForm('f_background-user-search')
-let backgroundApplyHold = false
 
 export function backgroundsInit(sync: Sync, local: Local, init?: true): void {
     if (init) {
@@ -648,15 +647,7 @@ function setCollection(backgrounds: Backgrounds, local: Local): CollectionSetRet
 
 // 	Apply to DOM
 
-export function setBackgroundApplyHold(hold: boolean): void {
-    backgroundApplyHold = hold
-}
-
-export function applyBackground(media?: string | Background, res?: BackgroundSize, fast?: 'fast', force?: true): void {
-    if (backgroundApplyHold && force !== true) {
-        return
-    }
-
+export function applyBackground(media?: string | Background, res?: BackgroundSize, fast?: 'fast', _force?: true): void {
     const mediaWrapper = document.getElementById('background-media') as HTMLDivElement
     let resolution = res ? res : detectBackgroundSize()
     let item: HTMLElement

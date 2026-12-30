@@ -3,9 +3,8 @@ import type RaindropFX from './vendor/raindrop-fx/index.js'
 // @ts-types="./vendor/raindrop-fx/index.d.ts"
 import type { RaindropFxOptions } from './vendor/raindrop-fx/index.js'
 import { mountRainCanvas, setRainActive } from './rain-canvas.ts'
-import { currentWeatherCondition, RAIN_CONDITIONS, weatherWallpaperBooting } from './weather-wallpaper.ts'
 
-export type RainMode = 'off' | 'window' | 'weather'
+export type RainMode = 'off' | 'window'
 export type RainDensity = 'light' | 'heavy'
 
 interface WallpaperSource {
@@ -43,7 +42,6 @@ const HEAVY_PRESET: RainPreset = {
     fallbackIntensity: 0.86,
 }
 
-const HEAVY_CONDITIONS = new Set(['rain', 'thunderstorm'])
 const WINDOW_FADE_MS = 220
 const WALLPAPER_FADE_MS = 1250
 
@@ -194,10 +192,6 @@ export function setRainScene(nextMode: RainMode, nextDensity: RainDensity): void
 
 export function getRainStatus(): string {
     return statusText
-}
-
-export function weatherRainDensity(): RainDensity {
-    return HEAVY_CONDITIONS.has(currentWeatherCondition()) ? 'heavy' : 'light'
 }
 
 function bindRainScene(): void {
@@ -356,10 +350,6 @@ function currentWallpaperKey(): string {
 }
 
 async function syncRainScene(): Promise<void> {
-    if (weatherWallpaperBooting()) {
-        return
-    }
-
     const seq = ++applySeq
     const wantsRain = shouldShowRain()
 
@@ -404,7 +394,7 @@ async function syncRainScene(): Promise<void> {
         if (perfState.tier === 1) {
             publishStatus('已自动降画质以保持流畅')
         } else {
-            publishStatus(mode === 'weather' ? '雨窗' : '')
+            publishStatus('')
         }
         return
     }
@@ -415,10 +405,6 @@ async function syncRainScene(): Promise<void> {
 }
 
 function shouldShowRain(): boolean {
-    if (mode === 'weather') {
-        return RAIN_CONDITIONS.has(currentWeatherCondition())
-    }
-
     return mode === 'window'
 }
 

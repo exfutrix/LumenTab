@@ -562,10 +562,9 @@ function navigateUrl(url: string, newTab: boolean): void {
     }
 }
 
-function dispatchRainMode(mode: 'off' | 'window' | 'weather'): void {
+function dispatchRainMode(mode: 'off' | 'window'): void {
     document.dispatchEvent(new CustomEvent('addon-soundscape-command', { detail: { type: 'rain', value: mode } }))
-    const label = mode === 'off' ? '已关闭雨窗' : mode === 'window' ? '已开启雨窗' : '已切换雨窗跟随天气'
-    showAddonToast(label)
+    showAddonToast(mode === 'off' ? '已关闭雨窗' : '已开启雨窗')
 }
 
 function buildLandingRows(): SpotlightRow[] {
@@ -707,18 +706,16 @@ function buildCommandRows(rawQuery: string): SpotlightRow[] {
         })
     }
 
-    // > rain [off|window|weather]
-    const rainMatch = lower.match(/^rain(?:\s+(off|window|weather))?$/)
-    if (rainMatch || 'rain'.includes(lower) || '雨窗'.includes(lower) || '天气'.includes(lower) || !lower) {
-        const requested = rainMatch?.[1] as 'off' | 'window' | 'weather' | undefined
-        const variants: Array<{ mode: 'off' | 'window' | 'weather'; title: string; sub: string; score: number }> =
-            requested
-                ? [{ mode: requested, title: `雨窗模式：${requested}`, sub: '切换折射雨窗与天气联动', score: 990 }]
-                : [
-                    { mode: 'window', title: '开启折射雨窗', sub: '> rain window', score: 870 },
-                    { mode: 'weather', title: '雨窗跟随天气', sub: '> rain weather', score: 865 },
-                    { mode: 'off', title: '关闭雨窗', sub: '> rain off', score: 860 },
-                ]
+    // > rain [off|window]
+    const rainMatch = lower.match(/^rain(?:\s+(off|window))?$/)
+    if (rainMatch || 'rain'.includes(lower) || '雨窗'.includes(lower) || !lower) {
+        const requested = rainMatch?.[1] as 'off' | 'window' | undefined
+        const variants: Array<{ mode: 'off' | 'window'; title: string; sub: string; score: number }> = requested
+            ? [{ mode: requested, title: `雨窗模式：${requested}`, sub: '切换玻璃折射雨窗', score: 990 }]
+            : [
+                { mode: 'window', title: '开启折射雨窗', sub: '> rain window', score: 870 },
+                { mode: 'off', title: '关闭雨窗', sub: '> rain off', score: 860 },
+            ]
         for (const v of variants) {
             rows.push({
                 id: `cmd-rain-${v.mode}`,

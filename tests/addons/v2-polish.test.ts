@@ -355,6 +355,10 @@ Deno.test('Addon store migrates legacy keys, tracks frecency decay, and survives
     assertEquals(restored.groupSwitch.collapsed, true)
     assertEquals(restored.soundscape.rainMode, 'window')
     assertEquals(restored.spotlight.frecency['https://github.com/exfutrix/LumenTab']?.count, 2)
+
+    // Legacy rainMode 'weather' sanitizes cleanly to 'off'
+    assertEquals(importAddonConfig({ ...cfg, soundscape: { ...cfg.soundscape, rainMode: 'weather' } }), true)
+    assertEquals(readAddonConfig().soundscape.rainMode, 'off')
     resetAddonConfig()
 })
 

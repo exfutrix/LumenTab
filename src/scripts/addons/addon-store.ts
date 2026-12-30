@@ -1,7 +1,7 @@
 import type { SoundId } from './ambient-audio.ts'
 import { createEmptyTracks, DEFAULT_POMODORO_AUTO_AUDIO, SOUND_IDS, SOUNDSCAPE_PRESETS } from './soundscape-presets.ts'
 
-export type RainMode = 'off' | 'window' | 'weather'
+export type RainMode = 'off' | 'window'
 export type RainDensity = 'light' | 'heavy'
 
 export interface OklchPaletteMeta {
@@ -94,11 +94,7 @@ export function sanitizeSoundscapePrefs(raw: unknown): SoundscapePrefs {
         tracks[id] = typeof val === 'number' && Number.isFinite(val) ? clamp(val, 0, 1) : 0
     }
 
-    const rainMode: RainMode = raw.rainMode === 'window' || raw.rainMode === 'weather'
-        ? raw.rainMode
-        : raw.rain === true
-        ? 'window'
-        : 'off'
+    const rainMode: RainMode = raw.rainMode === 'window' || raw.rain === true ? 'window' : 'off'
 
     const rainDensity: RainDensity = raw.rainDensity === 'heavy' ? 'heavy' : 'light'
     const lastPresetId = typeof raw.lastPresetId === 'string' &&
