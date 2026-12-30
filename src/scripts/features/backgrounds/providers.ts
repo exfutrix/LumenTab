@@ -3,7 +3,7 @@ const IMAGES: Provider[] = [
         optgroup: 'LumenTab',
         options: [
             {
-                name: 'Bonjourr Daylight',
+                name: 'LumenTab Daylight',
                 value: 'bonjourr-images-daylight',
             },
         ],
@@ -46,7 +46,7 @@ const VIDEOS: Provider[] = [
         optgroup: 'LumenTab',
         options: [
             {
-                name: 'Bonjourr Daylight',
+                name: 'LumenTab Daylight',
                 value: 'bonjourr-videos-daylight',
             },
         ],

@@ -47,6 +47,7 @@ import { storage } from '../../src/scripts/storage.ts'
 import { stringify } from '../../src/scripts/utils/stringify.ts'
 import { resolveLauncherKey, shouldFocusCleanPage } from '../../src/scripts/addons/widgets-overlay.ts'
 import { setTranslationCache, tradThis, traduction } from '../../src/scripts/utils/translations.ts'
+import { PROVIDERS } from '../../src/scripts/features/backgrounds/providers.ts'
 import type { Local } from '../../src/types/local.ts'
 
 Deno.test('Spotlight safe math evaluator computes expressions without eval', () => {
@@ -518,6 +519,7 @@ Deno.test('Branding cleanup: translations rebrand Bonjourr and HTML templates dr
                 'ko-fi.com/bonjourr',
                 'victrme/Bonjourr',
                 'bonjourr.fr/docs',
+                'isation/tab-appearance/',
                 'popup-template',
                 'supporters-modal-template',
             ]
@@ -530,14 +532,41 @@ Deno.test('Branding cleanup: translations rebrand Bonjourr and HTML templates dr
             `${file} should link to LumenTab repo`,
         )
     }
+
+    for (const group of [...PROVIDERS.IMAGES, ...PROVIDERS.VIDEOS]) {
+        assertEquals(
+            group.optgroup.includes('Bonjourr'),
+            false,
+            `optgroup should not mention Bonjourr: ${group.optgroup}`,
+        )
+        for (const opt of group.options) {
+            assertEquals(opt.name.includes('Bonjourr'), false, `provider name should not mention Bonjourr: ${opt.name}`)
+        }
+    }
+
+    const localesDir = new URL('../../_locales/', import.meta.url)
+    for await (const entry of Deno.readDir(localesDir)) {
+        if (!entry.isDirectory) continue
+        const msgText = await Deno.readTextFile(new URL(`${entry.name}/messages.json`, localesDir))
+        assertEquals(
+            msgText.includes('Bonjourr'),
+            false,
+            `_locales/${entry.name}/messages.json should not contain Bonjourr`,
+        )
+    }
 })
 
 Deno.test('Offline wallpaper fallback and CORS-safe OKLCH probe handle tainted URLs cleanly', async () => {
     const bgSource = await Deno.readTextFile(
         new URL('../../src/scripts/features/backgrounds/index.ts', import.meta.url),
     )
-    assertEquals(bgSource.includes("applyBackground(backgrounds.color || '#185A63')"), true)
-    assertEquals(bgSource.includes("document.getElementById('background-wrapper')?.classList.remove('hidden')"), true)
+    assertEquals(bgSource.includes("const fallbackColor = backgrounds.color || '#185A63'"), true)
+    assertEquals(bgSource.includes("wrapper?.setAttribute('data-type', 'color')"), true)
+    assertEquals(
+        bgSource.includes("document.documentElement.style.setProperty('--average-color', fallbackColor)"),
+        true,
+    )
+    assertEquals(bgSource.includes("wrapper?.classList.remove('hidden')"), true)
 
     const origImage = globalThis.Image
     const origGetContext = HTMLCanvasElement.prototype.getContext

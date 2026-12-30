@@ -11,7 +11,6 @@
 @import './interface/credits.css';
 @import './interface/error.css';
 @import './interface/opera.css';
-@import './interface/popup.css';
 
 /*
  * "Global" is the settings menu itself and its classes
@@ -48,7 +47,6 @@
 @import './features/contextmenu.css';
 @import './features/bookmarks.css';
 @import './features/csseditor.css';
-@import './features/supporters.css';
 
 /* Custom addons: after features, before responsive so original breakpoints still win */
 @import './addons/group-switch.css';

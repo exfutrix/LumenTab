@@ -1,4 +1,4 @@
-Bonjourr er et moderne alternativ til udvidelser som Momentum og Tabliss — det forener iOS-inspireret design med kraftfulde tilpasningsværktøjer for at skabe en rolig og funktionel ny fane, som du faktisk nyder at åbne.
+LumenTab er et moderne alternativ til udvidelser som Momentum og Tabliss — det forener iOS-inspireret design med kraftfulde tilpasningsværktøjer for at skabe en rolig og funktionel ny fane, som du faktisk nyder at åbne.
 
 🏆 Udvalgt blandt Google Chromes favoritter i 2023
 
@@ -24,9 +24,9 @@ Bonjourr er et moderne alternativ til udvidelser som Momentum og Tabliss — det
 - Tilgængelig på 43 sprog
 
 🔒 Privatliv først
-Bonjourr indsamler ingen data, kræver ingen konto og beder kun om de nødvendige tilladelser. Baggrunde er skabt af mennesker og bruger ikke generativ AI. Fuldt open source og transparent.
+LumenTab indsamler ingen data, kræver ingen konto og beder kun om de nødvendige tilladelser. Baggrunde er skabt af mennesker og bruger ikke generativ AI. Fuldt open source og transparent.
 
 👨‍💻 Uafhængigt udviklet
-Bonjourr er skabt af to uafhængige udviklere, der oprigtigt bekymrer sig om design, privatliv og godt håndværk — ikke et firma hvis roadmap styres af reklamer eller investorer.
+LumenTab er skabt af to uafhængige udviklere, der oprigtigt bekymrer sig om design, privatliv og godt håndværk — ikke et firma hvis roadmap styres af reklamer eller investorer.
 
-Leder du efter en smuk startside eller ny fane, er Bonjourr lavet til dig.
+Leder du efter en smuk startside eller ny fane, er LumenTab lavet til dig.

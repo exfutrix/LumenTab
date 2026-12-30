@@ -42,7 +42,7 @@ function exportToJsonFile(json) {
 
     const a = document.createElement('a')
     a.href = url
-    a.download = `bonjourr-${new Date().toLocaleString()}.json`
+    a.download = `lumentab-${new Date().toLocaleString()}.json`
     a.click()
 
     URL.revokeObjectURL(url) // clean up
@@ -73,7 +73,7 @@ function resetOnce() {
     const resetBtn = document.querySelector('#help-mode .reset')
     const resetBtnSpan = resetBtn.querySelector('span')
 
-    resetBtn.title = "You're about to reset Bonjourr to its default configuration."
+    resetBtn.title = "You're about to reset LumenTab to its default configuration."
     resetBtn.classList.add('danger')
     resetBtnSpan.textContent = 'Are you sure?'
 
@@ -83,7 +83,7 @@ function resetOnce() {
 async function resetApply() {
     // const archiveData = btoa(encodeURI(await getDataAsString()))
     const archiveData = await getDataAsString()
-    const archiveName = `bonjourr-archive-${new Date().toLocaleString()}`
+    const archiveName = `lumentab-archive-${new Date().toLocaleString()}`
 
     // Reset
 

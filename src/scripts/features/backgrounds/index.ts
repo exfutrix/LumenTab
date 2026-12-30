@@ -421,8 +421,12 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
 
     if (list.length === 0) {
         if (!document.getElementById('background-media')?.childElementCount) {
-            document.getElementById('background-wrapper')?.classList.remove('hidden')
-            applyBackground(backgrounds.color || '#185A63')
+            const fallbackColor = backgrounds.color || '#185A63'
+            const wrapper = document.getElementById('background-wrapper')
+            wrapper?.setAttribute('data-type', 'color')
+            wrapper?.classList.remove('hidden')
+            document.documentElement.style.setProperty('--average-color', fallbackColor)
+            applyBackground(fallbackColor)
         }
         return
     }
@@ -683,6 +687,10 @@ export function applyBackground(media?: string | Background, res?: BackgroundSiz
         item = createVideoItem(src, media, fade)
     }
 
+    const wrapper = document.getElementById('background-wrapper')
+    if (wrapper?.getAttribute('data-type') === 'color') {
+        wrapper.setAttribute('data-type', media.format === 'video' ? 'videos' : 'images')
+    }
     item.dataset.res = resolution
     mediaWrapper.prepend(item)
 
