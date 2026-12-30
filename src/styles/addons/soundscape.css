@@ -96,6 +96,61 @@ html.addon-weather-boot #background-wrapper {
     cursor: default;
 }
 
+.addon-soundscape-presets {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.38em;
+    margin-bottom: 0.7em;
+}
+
+.addon-preset-pill {
+    height: 2.05em;
+    padding: 0 0.7em;
+    border-radius: 999px;
+    border: 1px solid rgb(255 255 255 / 0.16);
+    background: rgb(255 255 255 / 0.08);
+    color: inherit;
+    font-size: 0.82em;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.addon-preset-pill:hover {
+    background: rgb(255 255 255 / 0.16);
+}
+
+.addon-preset-pill.is-on {
+    border-color: color-mix(in oklch, rgb(255 255 255 / 0.3) 60%, var(--addon-accent-adaptive, oklch(0.74 0.075 220)));
+    background: color-mix(in oklch, rgb(255 255 255 / 0.2) 66%, var(--addon-accent-adaptive, oklch(0.74 0.075 220)));
+    font-weight: 600;
+}
+
+.addon-soundscape-auto {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6em;
+    margin-top: 0.72em;
+    padding-top: 0.62em;
+    border-top: 1px solid rgb(255 255 255 / 0.14);
+    font-size: 0.84em;
+    cursor: pointer;
+}
+
+html[data-theme='light'] .addon-preset-pill {
+    border-color: rgb(15 23 42 / 0.12);
+    background: rgb(15 23 42 / 0.06);
+}
+
+html[data-theme='light'] .addon-preset-pill:hover {
+    background: rgb(15 23 42 / 0.11);
+}
+
+html[data-theme='light'] .addon-soundscape-auto {
+    border-top-color: rgb(15 23 42 / 0.12);
+}
+
 .addon-rain-block {
     margin: 0 0 0.7em;
 }

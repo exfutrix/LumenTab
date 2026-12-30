@@ -1,0 +1,273 @@
+/* Addon: Spotlight Local Command Hub (lazy mounted) */
+
+#addon-spotlight {
+    position: fixed;
+    top: min(16vh, 132px);
+    left: 50%;
+    z-index: 8;
+    width: min(42em, calc(100vw - 2em));
+    max-width: min(42em, calc(100vw - 2em));
+    border-radius: 20px;
+    overflow: hidden;
+    color: #f4f6fa;
+    background: rgb(22 25 32 / 0.72);
+    border: 1px solid color-mix(in oklch, rgb(255 255 255 / 0.2) 82%, var(--addon-accent-adaptive, oklch(0.74 0.075
+        220)));
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.24),
+        0 26px 64px -18px rgb(0 0 0 / 0.56);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translate(-50%, -10px) scale(0.98);
+}
+
+#addon-spotlight.is-open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translate(-50%, 0) scale(1);
+}
+
+html[data-theme='light'] #addon-spotlight {
+    color: #171a21;
+    background: rgb(255 255 255 / 0.84);
+    border-color: rgb(15 23 42 / 0.12);
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.92),
+        0 24px 58px -18px rgb(15 23 42 / 0.24);
+}
+
+.addon-spot-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 56px;
+    padding: 0 16px;
+}
+
+.addon-spot-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    opacity: 0.62;
+}
+
+.addon-spot-icon svg {
+    width: 18px;
+    height: 18px;
+}
+
+.addon-spot-badge {
+    flex-shrink: 0;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--addon-accent-adaptive, oklch(0.74 0.075 220));
+    color: #0e131b;
+    white-space: nowrap;
+}
+
+.addon-spot-badge.hidden {
+    display: none;
+}
+
+#addon-spotlight-input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 15.5px;
+    font-weight: 450;
+}
+
+#addon-spotlight-input::placeholder {
+    color: currentColor;
+    opacity: 0.48;
+}
+
+.addon-spot-hint {
+    flex-shrink: 0;
+    padding: 3px 7px;
+    border-radius: 6px;
+    font-family: var(--monospace-font-family);
+    font-size: 11px;
+    background: rgb(127 134 148 / 0.2);
+    opacity: 0.72;
+}
+
+.addon-spot-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 16px;
+    border-top: 1px solid rgb(127 134 148 / 0.2);
+    font-size: 12px;
+    text-align: left;
+}
+
+.addon-spot-banner.hidden {
+    display: none;
+}
+
+.addon-spot-banner button {
+    flex-shrink: 0;
+    padding: 5px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--addon-accent-adaptive, oklch(0.74 0.075 220));
+    color: #0e131b;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+#addon-spotlight-list {
+    margin: 0;
+    padding: 6px;
+    max-height: min(380px, calc(100dvh - 250px));
+    overflow-y: auto;
+    border-top: 1px solid rgb(127 134 148 / 0.2);
+}
+
+#addon-spotlight-list:empty {
+    display: none;
+    border-top: 0;
+    padding: 0;
+}
+
+.addon-spot-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.addon-spot-item.active,
+.addon-spot-item:hover {
+    background: color-mix(in oklch, rgb(127 134 148 / 0.2) 84%, var(--addon-accent-adaptive, oklch(0.74 0.075 220)));
+}
+
+.addon-spot-item-left {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+}
+
+.addon-spot-item-title {
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.addon-spot-item-sub {
+    font-size: 12px;
+    opacity: 0.62;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.addon-spot-item-tag {
+    flex-shrink: 0;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 11px;
+    background: rgb(127 134 148 / 0.18);
+    opacity: 0.84;
+    font-variant-numeric: tabular-nums;
+}
+
+.addon-spot-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 12px;
+    border-top: 1px solid rgb(127 134 148 / 0.18);
+    background: rgb(127 134 148 / 0.06);
+}
+
+.addon-spot-chip {
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgb(127 134 148 / 0.22);
+    background: rgb(127 134 148 / 0.12);
+    color: inherit;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.addon-spot-chip:hover {
+    background: rgb(127 134 148 / 0.24);
+    border-color: rgb(127 134 148 / 0.4);
+}
+
+#addon-toast {
+    position: fixed;
+    top: 22px;
+    left: 50%;
+    z-index: 960;
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgb(18 22 30 / 0.86);
+    border: 1px solid rgb(255 255 255 / 0.16);
+    color: #f5f7fb;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: 0 12px 30px -10px rgb(0 0 0 / 0.45);
+    pointer-events: none;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translate(-50%, -12px) scale(0.96);
+}
+
+#addon-toast.is-visible {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+}
+
+/* Native searchbar stays hidden when Spotlight replaces it */
+body.addon-search-open #sb_container:not(.hidden) {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    #addon-spotlight,
+    #addon-toast {
+        transition:
+            opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
+            transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+            visibility 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+}
+
+@media screen and (max-width: 600px) {
+    #addon-spotlight {
+        top: 10vh;
+        width: calc(100vw - 1.4em);
+        max-width: calc(100vw - 1.4em);
+    }
+}

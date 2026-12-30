@@ -137,7 +137,7 @@ function styles(platform: Platform, env: Env): void {
             outfile: `release/${platform}/src/styles/style.css`,
             format: 'iife',
             bundle: true,
-            minify: false,
+            minify: env === 'prod',
             loader: {
                 '.svg': 'dataurl',
                 '.png': 'file',
@@ -154,14 +154,21 @@ function styles(platform: Platform, env: Env): void {
 }
 
 function scripts(platform: Platform, env: Env): void {
+    const chunksDir = `release/${platform}/src/scripts/chunks`
+    if (existsSync(chunksDir)) {
+        Deno.removeSync(chunksDir, { recursive: true })
+    }
+
     try {
         buildSync({
-            entryPoints: ['src/scripts/index.ts'],
-            outfile: `release/${platform}/src/scripts/main.js`,
-            format: 'iife',
+            entryPoints: { main: 'src/scripts/index.ts' },
+            outdir: `release/${platform}/src/scripts`,
+            format: 'esm',
+            splitting: true,
+            chunkNames: 'chunks/[name]-[hash]',
             target: 'esnext',
             bundle: true,
-            minify: false,
+            minify: env === 'prod',
             sourcemap: env === 'dev',
             define: {
                 ENV: `"${env.toUpperCase()}"`,
@@ -174,7 +181,7 @@ function scripts(platform: Platform, env: Env): void {
             format: 'iife',
             target: 'esnext',
             bundle: true,
-            minify: false,
+            minify: env === 'prod',
             sourcemap: env === 'dev',
         })
     } catch (err) {

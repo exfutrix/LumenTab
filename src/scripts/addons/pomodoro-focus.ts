@@ -7,13 +7,22 @@ let capsule: HTMLSpanElement | null = null
 let idleTimer: ReturnType<typeof setTimeout> | undefined
 let watching = false
 let wasShown = false
+let wasRunning = false
 
 queueMicrotask(() => {
     mountCapsule()
     bindModeCapsule()
+    bindPomodoroAudioLink()
     watchPomodoroChrome()
     syncPomodoroChrome()
 })
+
+function bindPomodoroAudioLink(): void {
+    document.getElementById('pmdr_start')?.addEventListener('click', () => {
+        // Trigger inside direct user gesture so Web Audio can unlock cleanly
+        document.dispatchEvent(new CustomEvent('addon-pomodoro-audio', { detail: { action: 'start' } }))
+    })
+}
 
 function mountCapsule(): void {
     if (!modeHost || modeHost.querySelector('.addon-pmdr-capsule')) {
@@ -64,13 +73,23 @@ function watchPomodoroChrome(): void {
 function syncPomodoroChrome(): void {
     const open = document.body.classList.contains('addon-pomodoro-open')
     const shown = document.body.classList.contains('addon-pomodoro-shown')
+    const running = isTimerRunning()
 
     if (!shown) {
+        if (wasRunning || wasShown) {
+            document.dispatchEvent(new CustomEvent('addon-pomodoro-audio', { detail: { action: 'stop' } }))
+        }
         wasShown = false
+        wasRunning = false
         stopIdleWatch()
         setIdle(false)
         return
     }
+
+    if (wasRunning && !running) {
+        document.dispatchEvent(new CustomEvent('addon-pomodoro-audio', { detail: { action: 'stop' } }))
+    }
+    wasRunning = running
 
     // Slides between modes, but starts in place when the screen opens
     const animate = wasShown
@@ -79,7 +98,7 @@ function syncPomodoroChrome(): void {
         moveCapsule(selectedMode(), animate)
     })
 
-    if (open && isTimerRunning()) {
+    if (open && running) {
         startIdleWatch()
         return
     }

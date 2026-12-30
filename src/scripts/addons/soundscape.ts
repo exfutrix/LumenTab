@@ -16,10 +16,27 @@ import {
 } from './rain-window.ts'
 import { getWeatherWallpaperStatus, mountWeatherWallpaper, setWeatherWallpaperFollow } from './weather-wallpaper.ts'
 
+export interface SoundscapePreset {
+    id: string
+    label: string
+    tracks: Partial<Record<SoundId, number>>
+}
+
+export const SOUNDSCAPE_PRESETS: readonly SoundscapePreset[] = [
+    { id: 'rain-campfire', label: '雨夜营火', tracks: { 'light-rain': 0.45, campfire: 0.35 } },
+    { id: 'mountain-stream', label: '山间溪林', tracks: { jungle: 0.3, river: 0.4, droplets: 0.2 } },
+    { id: 'ocean-drizzle', label: '听海微雨', tracks: { waves: 0.45, 'rain-on-leaves': 0.3 } },
+    { id: 'morning-rain', label: '清晨细雨', tracks: { 'light-rain': 0.35, droplets: 0.25, jungle: 0.2 } },
+]
+
+export const DEFAULT_POMODORO_AUTO_AUDIO = false
+
 interface SoundscapePrefs {
     rainMode: RainMode
     rainDensity: RainDensity
     tracks: Record<SoundId, number>
+    pomodoroAutoAudio: boolean
+    lastPresetId: string
 }
 
 const STORAGE_KEY = 'bonjourr-addon-soundscape'
@@ -39,36 +56,115 @@ const RAIN_MODES: Array<{ id: RainMode; label: string }> = [
 ]
 
 const prefs = readPrefs()
+let initialized = false
 let panelOpen = false
 let playing = false
+let autoStartedByPomodoro = false
 let audioSeq = 0
 let persistTimer: ReturnType<typeof setTimeout> | undefined
 
-queueMicrotask(() => {
+export function initSoundscape(): void {
+    if (initialized) {
+        return
+    }
+    initialized = true
     mountSoundscape()
     mountRainScene()
     mountWeatherWallpaper()
     document.addEventListener('addon-weather-condition', applyRainScene)
     syncRainVisual()
     syncChrome()
-})
+}
 
-function mountSoundscape(): void {
-    const dock = document.getElementById('addon-widget-dock')
-    if (!dock || document.getElementById('addon-soundscape-toggle')) {
+export function toggleSoundscapePanel(forceOpen?: boolean): void {
+    initSoundscape()
+    setPanelOpen(forceOpen ?? !panelOpen)
+}
+
+export function runSoundscapeCommand(type: string, value?: string): void {
+    initSoundscape()
+    if (type === 'toggle') {
+        setPanelOpen(!panelOpen)
+        return
+    }
+    if (type === 'mute') {
+        if (playing) {
+            audioSeq++
+            playing = false
+            autoStartedByPomodoro = false
+            pauseAll()
+            syncChrome()
+        }
+        return
+    }
+    if (type === 'preset' && value) {
+        void applyPreset(value, false)
+        return
+    }
+    if (type === 'rain' && (value === 'off' || value === 'window' || value === 'weather')) {
+        prefs.rainMode = value
+        persistPrefs()
+        syncRainVisual()
+        syncChrome()
+        if (panelOpen) {
+            placePanel()
+        }
+    }
+}
+
+export function handlePomodoroAudio(action: 'start' | 'stop'): void {
+    initSoundscape()
+    if (action === 'start') {
+        if (!prefs.pomodoroAutoAudio || playing) {
+            return
+        }
+        if (!hasConfiguredTracks()) {
+            const preset = SOUNDSCAPE_PRESETS.find((item) => item.id === prefs.lastPresetId) ?? SOUNDSCAPE_PRESETS[0]
+            applyPresetToTracks(preset)
+            persistPrefs()
+        }
+        const seq = ++audioSeq
+        void syncActiveTracks(prefs.tracks).then((ok) => {
+            if (seq !== audioSeq) {
+                return
+            }
+            playing = ok
+            autoStartedByPomodoro = ok
+            syncChrome()
+        })
         return
     }
 
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.id = 'addon-soundscape-toggle'
-    button.className = 'is-available'
-    button.title = '声场'
-    button.setAttribute('aria-label', '声场')
-    button.setAttribute('aria-expanded', 'false')
-    button.innerHTML =
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.2v5.6h3.1L12 18.4V5.6L7.6 9.2H4.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M15.2 9.1a3.4 3.4 0 0 1 0 5.8M17.6 7a6.2 6.2 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>'
-    dock.appendChild(button)
+    if (autoStartedByPomodoro && playing) {
+        autoStartedByPomodoro = false
+        audioSeq++
+        playing = false
+        pauseAll()
+        syncChrome()
+    }
+}
+
+function mountSoundscape(): void {
+    const dock = document.getElementById('addon-widget-dock')
+    let button = document.getElementById('addon-soundscape-toggle') as HTMLButtonElement | null
+    if (!button && dock) {
+        button = document.createElement('button')
+        button.type = 'button'
+        button.id = 'addon-soundscape-toggle'
+        button.className = 'is-available'
+        button.title = '声场'
+        button.setAttribute('aria-label', '声场')
+        button.setAttribute('aria-expanded', 'false')
+        button.innerHTML =
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.2v5.6h3.1L12 18.4V5.6L7.6 9.2H4.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M15.2 9.1a3.4 3.4 0 0 1 0 5.8M17.6 7a6.2 6.2 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>'
+        dock.appendChild(button)
+        button.addEventListener('click', () => {
+            setPanelOpen(!panelOpen)
+        })
+    }
+    if (!button || document.getElementById('addon-soundscape-panel')) {
+        return
+    }
 
     const panel = document.createElement('section')
     panel.id = 'addon-soundscape-panel'
@@ -77,13 +173,17 @@ function mountSoundscape(): void {
     panel.innerHTML = renderPanel()
     document.body.appendChild(panel)
 
-    button.addEventListener('click', () => {
-        setPanelOpen(!panelOpen)
-    })
-
     panel.addEventListener('input', (event) => {
         const input = event.target
-        if (!(input instanceof HTMLInputElement) || input.dataset.track === undefined) {
+        if (!(input instanceof HTMLInputElement)) {
+            return
+        }
+        if (input.id === 'addon-pomodoro-audio-toggle') {
+            prefs.pomodoroAutoAudio = input.checked
+            persistPrefs()
+            return
+        }
+        if (input.dataset.track === undefined) {
             return
         }
 
@@ -98,6 +198,12 @@ function mountSoundscape(): void {
 
         if (target.id === 'addon-soundscape-master') {
             void toggleMaster()
+            return
+        }
+
+        const presetId = target.dataset.presetId
+        if (presetId) {
+            void applyPreset(presetId, false)
             return
         }
 
@@ -209,6 +315,10 @@ function renderPanel(): string {
         return `<button type="button" role="radio" data-rain-mode="${item.id}">${item.label}</button>`
     }).join('')
 
+    const presets = SOUNDSCAPE_PRESETS.map((preset) => {
+        return `<button type="button" class="addon-preset-pill" data-preset-id="${preset.id}">${preset.label}</button>`
+    }).join('')
+
     return `
         <header>
             <strong>声场</strong>
@@ -216,6 +326,9 @@ function renderPanel(): string {
                 <button type="button" id="addon-soundscape-master">播放</button>
             </div>
         </header>
+        <div class="addon-soundscape-presets" role="group" aria-label="一键音景预设">
+            ${presets}
+        </div>
         <div class="addon-rain-block">
             <div class="addon-rain-mode" role="radiogroup" aria-label="雨景">
                 <span class="addon-rain-capsule" aria-hidden="true"></span>
@@ -228,6 +341,12 @@ function renderPanel(): string {
             <p class="addon-rain-status"></p>
         </div>
         <div class="addon-soundscape-rows">${rows}</div>
+        <label class="addon-soundscape-auto">
+            <span>专注自动伴音</span>
+            <input type="checkbox" class="switch" id="addon-pomodoro-audio-toggle" ${
+        prefs.pomodoroAutoAudio ? 'checked' : ''
+    } />
+        </label>
     `
 }
 
@@ -283,6 +402,7 @@ async function onSliderInput(input: HTMLInputElement): Promise<void> {
         return
     }
 
+    autoStartedByPomodoro = false
     const pct = Math.max(0, Math.min(100, Number(input.value)))
     const volume = pct <= 0 ? 0 : Math.max(0.05, pct / 100)
     prefs.tracks[id] = volume
@@ -306,7 +426,36 @@ async function onSliderInput(input: HTMLInputElement): Promise<void> {
     syncChrome()
 }
 
+function applyPresetToTracks(preset: SoundscapePreset): void {
+    const next = emptyTracks()
+    for (const sound of SOUND_LIST) {
+        next[sound.id] = preset.tracks[sound.id] ?? 0
+    }
+    prefs.tracks = next
+    prefs.lastPresetId = preset.id
+}
+
+async function applyPreset(presetId: string, fromPomodoro: boolean): Promise<void> {
+    const preset = SOUNDSCAPE_PRESETS.find((item) => item.id === presetId)
+    if (!preset) {
+        return
+    }
+    autoStartedByPomodoro = fromPomodoro
+    applyPresetToTracks(preset)
+    persistPrefs()
+    syncChrome()
+
+    const seq = ++audioSeq
+    const ok = await syncActiveTracks(prefs.tracks)
+    if (seq !== audioSeq) {
+        return
+    }
+    playing = ok
+    syncChrome()
+}
+
 async function toggleMaster(): Promise<void> {
+    autoStartedByPomodoro = false
     if (playing) {
         audioSeq++
         playing = false
@@ -386,6 +535,25 @@ function syncChrome(): void {
 
     placeRainCapsule()
 
+    for (const preset of SOUNDSCAPE_PRESETS) {
+        const pill = document.querySelector<HTMLButtonElement>(
+            `#addon-soundscape-panel [data-preset-id="${preset.id}"]`,
+        )
+        if (!pill) {
+            continue
+        }
+        const matches = SOUND_LIST.every((sound) => {
+            const expected = preset.tracks[sound.id] ?? 0
+            return Math.abs((prefs.tracks[sound.id] ?? 0) - expected) < 0.02
+        })
+        pill.classList.toggle('is-on', matches)
+    }
+
+    const autoToggle = document.getElementById('addon-pomodoro-audio-toggle') as HTMLInputElement | null
+    if (autoToggle) {
+        autoToggle.checked = prefs.pomodoroAutoAudio
+    }
+
     for (const sound of SOUND_LIST) {
         const input = document.querySelector<HTMLInputElement>(
             `#addon-soundscape-panel input[data-track="${sound.id}"]`,
@@ -430,6 +598,8 @@ function readPrefs(): SoundscapePrefs {
         rainMode: 'off',
         rainDensity: 'light',
         tracks: emptyTracks(),
+        pomodoroAutoAudio: DEFAULT_POMODORO_AUTO_AUDIO,
+        lastPresetId: SOUNDSCAPE_PRESETS[0].id,
     }
 
     try {
@@ -452,10 +622,16 @@ function readPrefs(): SoundscapePrefs {
             ? 'window'
             : 'off'
 
+        const validPreset = SOUNDSCAPE_PRESETS.some((item) => item.id === parsed.lastPresetId)
+            ? (parsed.lastPresetId as string)
+            : SOUNDSCAPE_PRESETS[0].id
+
         return {
             rainMode,
             rainDensity: parsed.rainDensity === 'heavy' ? 'heavy' : 'light',
             tracks,
+            pomodoroAutoAudio: parsed.pomodoroAutoAudio === true,
+            lastPresetId: validPreset,
         }
     } catch {
         return fallback

@@ -1,0 +1,50 @@
+/* Addon: OKLCH wallpaper adaptive micro-tint & clock-zone luminance guard */
+
+:root {
+    --addon-wp-hue: 220;
+    --addon-wp-chroma: 0.075;
+    --addon-scrim-alpha: 0;
+    --addon-accent-adaptive: oklch(0.74 var(--addon-wp-chroma, 0.075) var(--addon-wp-hue, 220));
+}
+
+/* Localized radial scrim above bright wallpaper clock zone (clockZoneLuma > 0.68) */
+#background-wrapper::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(
+        ellipse 66% 48% at 50% 34%,
+        rgb(8 12 22 / var(--addon-scrim-alpha, 0)) 0%,
+        rgb(8 12 22 / calc(var(--addon-scrim-alpha, 0) * 0.45)) 54%,
+        transparent 88%
+    );
+}
+
+html[data-wallpaper-guard='on'] #background-wrapper::before {
+    opacity: 1;
+}
+
+/* Subtle OKLCH micro-tint on sliding capsules and frosted glass rims */
+#link-mini .addon-group-capsule,
+body.addon-pomodoro-shown .addon-pmdr-capsule,
+.addon-rain-capsule {
+    border-color: color-mix(in oklch, rgb(255 255 255 / 0.18) 76%, var(--addon-accent-adaptive));
+    background: color-mix(in oklch, rgb(255 255 255 / 0.16) 82%, var(--addon-accent-adaptive));
+}
+
+#addon-soundscape-panel {
+    border-color: color-mix(in oklch, rgb(255 255 255 / 0.18) 80%, var(--addon-accent-adaptive));
+}
+
+.addon-soundscape-row input[type='range'] {
+    accent-color: var(--addon-accent-adaptive);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    #background-wrapper::before {
+        transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+}

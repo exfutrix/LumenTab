@@ -56,6 +56,8 @@
 @import './addons/corner-controls.css';
 @import './addons/pomodoro-focus.css';
 @import './addons/soundscape.css';
+@import './addons/oklch-guard.css';
+@import './addons/spotlight.css';
 
 /* <!> Responsive must be imported last */
 @import './_responsive.css';

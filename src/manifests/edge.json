@@ -25,6 +25,7 @@
     "optional_permissions": [
         "bookmarks",
         "topSites",
-        "search"
+        "search",
+        "tabs"
     ]
 }

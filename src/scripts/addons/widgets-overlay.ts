@@ -1,4 +1,5 @@
 import { isTypingTarget } from '../features/links/helpers.ts'
+import { pomodoro } from '../features/pomodoro.ts'
 
 const OVERLAY_WIDGETS = new Set(['notes', 'quotes', 'pomodoro', 'searchbar'])
 
@@ -6,13 +7,16 @@ const notesContainer = document.getElementById('notes_container')
 const quotesContainer = document.getElementById('quotes_container')
 const pomodoroContainer = document.getElementById('pomodoro_container')
 const searchContainer = document.getElementById('sb_container')
-const searchInput = document.getElementById('searchbar') as HTMLInputElement | null
 
 const POMODORO_FADE_MS = 220
+
+type SpotlightModule = typeof import('./spotlight.ts')
 
 let notesOpen = false
 let pomodoroOpen = false
 let searchOpen = false
+let spotlightMod: SpotlightModule | null = null
+let spotlightLoad: Promise<SpotlightModule> | null = null
 let pomodoroFadeTimer: ReturnType<typeof setTimeout> | undefined
 let popupWaits = 0
 
@@ -32,7 +36,7 @@ function mountDock(): void {
     const dock = document.createElement('div')
     dock.id = 'addon-widget-dock'
     dock.innerHTML = `
-        <button type="button" id="addon-search-toggle" title="Search (Ctrl+K)" aria-label="Search">
+        <button type="button" id="addon-search-toggle" class="is-available" title="Spotlight (Alt+K / Ctrl+K / /)" aria-label="Spotlight">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.6" cy="10.6" r="5.4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M14.8 14.8 19.2 19.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
         </button>
         <button type="button" id="addon-pomodoro-toggle" title="Pomodoro" aria-label="Pomodoro">
@@ -83,6 +87,26 @@ function bindWidgetControls(): void {
     document.addEventListener('addon-soundscape-open', () => {
         setNotesOpen(false)
         setSearchOpen(false)
+    })
+
+    document.addEventListener('addon-notes-command', () => {
+        setNotesOpen(!notesOpen)
+    })
+
+    document.addEventListener('addon-focus-command', (event: Event) => {
+        const detail = (event as CustomEvent<{ minutes?: number; start?: boolean }>).detail
+        if (pomodoroContainer?.classList.contains('hidden')) {
+            pomodoro(undefined, { on: true })
+        }
+        if (detail?.minutes) {
+            pomodoro(undefined, { mode: 'pomodoro', timeFor: { pomodoro: detail.minutes * 60 } })
+        }
+        setPomodoroOpen(true)
+        if (detail?.start) {
+            globalThis.setTimeout(() => {
+                document.getElementById('pmdr_start')?.click()
+            }, 60)
+        }
     })
 
     document.addEventListener('keydown', onWidgetKeydown, true)
@@ -381,8 +405,9 @@ function onWidgetKeydown(event: KeyboardEvent): void {
     }
 
     if (isSearchHotkey(event)) {
-        const typingElsewhere = isTypingTarget(event.target) && event.target !== searchInput
-        if (!searchEnabled() || pomodoroOpen || typingElsewhere) {
+        const typingElsewhere = isTypingTarget(event.target) &&
+            event.target !== document.getElementById('addon-spotlight-input')
+        if (pomodoroOpen || typingElsewhere) {
             return
         }
 
@@ -396,7 +421,7 @@ function onWidgetKeydown(event: KeyboardEvent): void {
     }
 
     if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        if (searchOpen || pomodoroOpen || isTypingTarget(event.target) || !searchEnabled()) {
+        if (searchOpen || pomodoroOpen || isTypingTarget(event.target)) {
             return
         }
 
@@ -428,26 +453,25 @@ function isComposingEvent(event: KeyboardEvent): boolean {
 }
 
 function isSearchHotkey(event: KeyboardEvent): boolean {
-    return event.code === 'KeyK' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
-}
-
-function searchEnabled(): boolean {
-    return !!searchContainer && !searchContainer.classList.contains('hidden')
-}
-
-function focusSearchInput(): void {
-    const focus = () => {
-        if (!searchOpen) {
-            return
-        }
-
-        searchInput?.focus()
-        searchInput?.select()
+    if (event.code !== 'KeyK' || event.shiftKey) {
+        return false
     }
+    const ctrlOrMeta = (event.ctrlKey || event.metaKey) && !event.altKey
+    const altOnly = event.altKey && !event.ctrlKey && !event.metaKey
+    return ctrlOrMeta || altOnly
+}
 
-    requestAnimationFrame(focus)
-    setTimeout(focus, 0)
-    setTimeout(focus, 40)
+function loadSpotlight(): Promise<SpotlightModule> {
+    if (spotlightMod) {
+        return Promise.resolve(spotlightMod)
+    }
+    if (!spotlightLoad) {
+        spotlightLoad = import('./spotlight.ts').then((mod) => {
+            spotlightMod = mod
+            return mod
+        })
+    }
+    return spotlightLoad
 }
 
 function setNotesOpen(open: boolean): void {
@@ -526,29 +550,37 @@ function hidePomodoroChrome(): void {
 }
 
 function setSearchOpen(open: boolean): void {
-    searchOpen = open && searchEnabled()
-    document.body.classList.toggle('addon-search-open', searchOpen)
-    document.getElementById('addon-search-toggle')?.classList.toggle('is-active', searchOpen)
+    searchOpen = open
+    document.getElementById('addon-search-toggle')?.classList.toggle('is-active', open)
 
-    if (searchOpen) {
+    if (open) {
         document.dispatchEvent(new Event('addon-overlay-open'))
         setNotesOpen(false)
-        focusSearchInput()
+        void loadSpotlight().then((mod) => {
+            if (searchOpen) {
+                mod.openSpotlight('')
+            }
+        })
         return
     }
 
-    searchInput?.blur()
-    document.getElementById('sb-suggestions')?.classList.remove('shown')
+    document.body.classList.remove('addon-search-open')
+    spotlightMod?.closeSpotlight()
 }
+
+document.addEventListener('addon-spotlight-closed', () => {
+    searchOpen = false
+    document.getElementById('addon-search-toggle')?.classList.remove('is-active')
+})
 
 function syncWidgetChrome(): void {
     const notesOn = !!notesContainer && !notesContainer.classList.contains('hidden')
     const pomodoroOn = !!pomodoroContainer && !pomodoroContainer.classList.contains('hidden')
-    const searchOn = searchEnabled()
 
     document.getElementById('addon-notes-toggle')?.classList.toggle('is-available', notesOn)
     document.getElementById('addon-pomodoro-toggle')?.classList.toggle('is-available', pomodoroOn)
-    document.getElementById('addon-search-toggle')?.classList.toggle('is-available', searchOn)
+    // Spotlight command hub stays available even when native searchbar is disabled
+    document.getElementById('addon-search-toggle')?.classList.add('is-available')
 
     if (!notesOn && notesOpen) {
         setNotesOpen(false)
@@ -558,8 +590,9 @@ function syncWidgetChrome(): void {
         setPomodoroOpen(false)
     }
 
-    if (!searchOn && searchOpen) {
-        setSearchOpen(false)
+    if (spotlightMod && !spotlightMod.isSpotlightOpen() && searchOpen) {
+        searchOpen = false
+        document.getElementById('addon-search-toggle')?.classList.remove('is-active')
     }
 }
 

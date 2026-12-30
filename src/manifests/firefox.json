@@ -33,7 +33,8 @@
     "optional_permissions": [
         "bookmarks",
         "topSites",
-        "search"
+        "search",
+        "tabs"
     ],
     "browser_specific_settings": {
         "gecko": {

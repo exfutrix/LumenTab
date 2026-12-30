@@ -644,6 +644,7 @@ export function applyBackground(media?: string | Background, res?: BackgroundSiz
     if (typeof media === 'string') {
         mediaWrapper?.childNodes.forEach((node) => node.remove())
         document.documentElement.style.setProperty('--solid-background', media)
+        document.dispatchEvent(new CustomEvent('addon-background-applied', { detail: { color: media } }))
         return
     }
 
@@ -1035,6 +1036,8 @@ function applyThemeColor(image: BackgroundImage, img: HTMLImageElement): void {
     if (!color) {
         color = getAverageColor(img)
     }
+
+    document.dispatchEvent(new CustomEvent('addon-background-applied', { detail: { img, color } }))
 
     if (color) {
         const fadein = Number.parseInt(document.documentElement.style.getPropertyValue('--fade-in'))

@@ -28,6 +28,7 @@ queueMicrotask(() => {
 
     ensureCapsule(domlinkmini)
     bindGroupSwitch(domlinkmini)
+    document.addEventListener('addon-group-command', onGroupCommand)
     watchLinks(domlinkblocks)
     storage.sync.get().then((data) => {
         mouseWheelOnGroups = data.advanced.mouseWheelOnGroups
@@ -98,6 +99,28 @@ function waitForLinks(): Promise<void> {
 
         tick()
     })
+}
+
+function onGroupCommand(event: Event): void {
+    const detail = (event as CustomEvent<{ action?: 'toggle-collapse' | 'select'; name?: string }>).detail
+    if (!detail?.action) {
+        return
+    }
+    if (detail.action === 'toggle-collapse') {
+        toggleCollapsed()
+        return
+    }
+    if (detail.action === 'select' && detail.name) {
+        const buttons = Array.from(
+            document.querySelectorAll<HTMLButtonElement>('.link-title:not(.add-group)[data-group]'),
+        )
+        const target = buttons.find((btn) =>
+            btn.dataset.group === detail.name || btn.textContent?.trim() === detail.name
+        )
+        if (target) {
+            switchToGroup(target)
+        }
+    }
 }
 
 function onGroupClick(event: Event): void {
