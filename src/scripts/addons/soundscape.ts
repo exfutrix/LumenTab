@@ -299,7 +299,7 @@ function mountSoundscape(): void {
 
     // On window, so the topmost panel closes before the overlays and the settings drawer
     globalThis.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape' || event.isComposing || !panelOpen) {
+        if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229 || !panelOpen) {
             return
         }
 

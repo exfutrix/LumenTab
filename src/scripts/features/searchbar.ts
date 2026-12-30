@@ -347,6 +347,9 @@ function initSuggestions(): void {
     }
 
     function navigateSuggestions(e: KeyboardEvent): void {
+        if (e.isComposing || e.keyCode === 229) {
+            return
+        }
         const isArrowDown = e.code === 'ArrowDown'
         const isArrowUp = e.code === 'ArrowUp'
         const isEnter = e.code === 'Enter'

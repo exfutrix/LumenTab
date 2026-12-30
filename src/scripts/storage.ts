@@ -122,10 +122,22 @@ async function syncGet(key?: string | string[]): Promise<Sync> {
 
 async function syncSet(keyval: Record<string, unknown>, fn = () => {}): Promise<void> {
     // console.log('sync set', JSON.stringify(keyval))
+    if (typeof keyval !== 'object' || keyval === null) {
+        return
+    }
+    let payload: Record<string, unknown> = keyval
+    if ('lumentabAddons' in keyval) {
+        payload = { ...keyval }
+        delete payload.lumentabAddons
+        if (Object.keys(payload).length === 0) {
+            fn()
+            return
+        }
+    }
 
     switch (storage.type.get()) {
         case 'webext-sync': {
-            chrome.storage.sync.set(keyval, fn)
+            chrome.storage.sync.set(payload, fn)
             return
         }
 
@@ -133,7 +145,7 @@ async function syncSet(keyval: Record<string, unknown>, fn = () => {}): Promise<
             const local = await chrome.storage.local.get('syncStorage') as Local
             const data = {
                 ...local.syncStorage,
-                ...keyval,
+                ...payload,
             }
 
             chrome.storage.local.set({ syncStorage: data }, fn)
@@ -141,13 +153,9 @@ async function syncSet(keyval: Record<string, unknown>, fn = () => {}): Promise<
         }
 
         case 'localstorage': {
-            if (typeof keyval !== 'object') {
-                return
-            }
-
             const data = verifyDataAsSync(parse<Sync>(localStorage.bonjourr) ?? {})
 
-            for (const [k, v] of Object.entries(keyval)) {
+            for (const [k, v] of Object.entries(payload)) {
                 data[k] = v
             }
 

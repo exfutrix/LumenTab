@@ -13,7 +13,12 @@ import { scoreUrlMatch } from '../../src/scripts/addons/site-match.ts'
 import { parseBulkLinks, parseSingleLinkLine } from '../../src/scripts/addons/quick-add.ts'
 import type { LinkElem } from '../../src/types/shared.ts'
 import { matchesWithPinyin } from '../../src/scripts/addons/pinyin.ts'
-import { buildMetaFromRgb, recomputeOklchForBrightness, rgbToOklch } from '../../src/scripts/addons/oklch-guard.ts'
+import {
+    analyzeBackgroundEvent,
+    buildMetaFromRgb,
+    recomputeOklchForBrightness,
+    rgbToOklch,
+} from '../../src/scripts/addons/oklch-guard.ts'
 import {
     DEFAULT_POMODORO_AUTO_AUDIO,
     sliderPercentToVolume,
@@ -37,7 +42,8 @@ import {
     recordLinkFrecency,
     resetAddonConfig,
 } from '../../src/scripts/addons/addon-store.ts'
-import { SYNC_DEFAULT } from '../../src/scripts/defaults.ts'
+import { resolveDefaultLang, SYNC_DEFAULT } from '../../src/scripts/defaults.ts'
+import { storage } from '../../src/scripts/storage.ts'
 import { stringify } from '../../src/scripts/utils/stringify.ts'
 import { resolveLauncherKey, shouldFocusCleanPage } from '../../src/scripts/addons/widgets-overlay.ts'
 
@@ -277,23 +283,27 @@ Deno.test('Rain performance tracker caps framerates and steps down only under su
     }
     assertEquals(state.tier, 0)
 
-    // Tab-switch spikes (>500ms) are ignored
-    for (let i = 1; i <= 30; i++) {
-        assertEquals(stepRainPerfState(state, 900, 5000 + i * 100, false), null)
-    }
+    // Isolated tab-switch spikes (>500ms) followed by normal frames are ignored
+    assertEquals(stepRainPerfState(state, 900, 5000, false), null)
+    assertEquals(stepRainPerfState(state, 20, 5020, false), null)
+    assertEquals(stepRainPerfState(state, 900, 6000, false), null)
+    assertEquals(stepRainPerfState(state, 20, 6020, false), null)
     assertEquals(state.tier, 0)
 
     // Sustained slow frames trigger Tier 0 -> Tier 1 after cooldown
     let lastUpgrade: number | null = null
     for (let i = 1; i <= 30; i++) {
-        lastUpgrade = stepRainPerfState(state, 48, 5000 + i * 150, false)
+        const res = stepRainPerfState(state, 48, 5000 + i * 150, false)
+        if (res !== null) lastUpgrade = res
     }
     assertEquals(lastUpgrade, 1)
     assertEquals(state.tier, 1)
 
     // Second sustained wave triggers Tier 1 -> Tier 2 (2D rain fallback)
+    lastUpgrade = null
     for (let i = 1; i <= 30; i++) {
-        lastUpgrade = stepRainPerfState(state, 48, 15000 + i * 150, false)
+        const res = stepRainPerfState(state, 48, 15000 + i * 150, false)
+        if (res !== null) lastUpgrade = res
     }
     assertEquals(lastUpgrade, 2)
     assertEquals(state.tier, 2)
@@ -414,4 +424,58 @@ Deno.test('Clean-focus query flag and manifest commands preserve minimal permiss
         assertEquals(manifest.permissions, ['storage'])
         assertEquals(manifest.commands?.['open-spotlight-tab']?.suggested_key?.default, 'Alt+Q')
     }
+})
+
+Deno.test('Audit regressions: sync strip, ultra-slow rain downgrade, zh-CN lang, custom URL space, OKLCH clear', async () => {
+    // P1-1: storage.sync.set strips lumentabAddons centrally
+    storage.type.init()
+    await storage.sync.set(
+        {
+            ...SYNC_DEFAULT,
+            lumentabAddons: { version: 1 },
+        } as typeof SYNC_DEFAULT,
+    )
+    const afterSync = await storage.sync.get()
+    assertEquals('lumentabAddons' in afterSync, false)
+
+    // P1-4: single >500ms spike is ignored, sustained >500ms frames still downgrade Tier 0 -> 1 -> 2
+    const perf = createRainPerfState(0)
+    assertEquals(stepRainPerfState(perf, 1000, 5000, false), null)
+    assertEquals(perf.tier, 0)
+    let downgraded: number | null = null
+    for (let i = 1; i <= 5; i++) {
+        const res = stepRainPerfState(perf, 1000, 5000 + i * 1000, false)
+        if (res !== null) downgraded = res
+    }
+    assertEquals(downgraded, 1)
+    assertEquals(perf.tier, 1)
+    downgraded = null
+    for (let i = 1; i <= 6; i++) {
+        const res = stepRainPerfState(perf, 1000, 16000 + i * 1000, false)
+        if (res !== null) downgraded = res
+    }
+    assertEquals(downgraded, 2)
+    assertEquals(perf.tier, 2)
+
+    // P2-2: resolveDefaultLang normalizes BCP 47 locales properly
+    assertEquals(resolveDefaultLang('zh-CN'), 'zh-CN')
+    assertEquals(resolveDefaultLang('zh-TW'), 'zh-TW')
+    assertEquals(resolveDefaultLang('pt-BR'), 'pt-BR')
+    assertEquals(resolveDefaultLang('zh-SG'), 'zh-CN')
+    assertEquals(resolveDefaultLang('fr-CA'), 'fr')
+    assertEquals(resolveDefaultLang('xx-YY'), 'en')
+
+    // P2-5: custom search template containing whitespace falls back safely to Google
+    const badSpace = resolveFallbackSearch('oklch', {
+        engine: 'custom',
+        request: 'https://exa mple.com/?q=%s',
+    }, false)
+    assertEquals(badSpace.url, 'https://www.google.com/search?q=oklch')
+
+    // P2-13: failed background load clears stale OKLCH guard tokens
+    document.documentElement.dataset.wallpaperGuard = 'on'
+    document.documentElement.style.setProperty('--addon-scrim-alpha', '0.24')
+    analyzeBackgroundEvent({ clear: true })
+    assertEquals(document.documentElement.dataset.wallpaperGuard, undefined)
+    assertEquals(document.documentElement.style.getPropertyValue('--addon-scrim-alpha'), '')
 })

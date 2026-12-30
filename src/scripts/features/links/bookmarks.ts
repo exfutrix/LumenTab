@@ -32,19 +32,22 @@ type BookmarksFolderItem = {
 
 let browserBookmarkFolders: BookmarksFolder[] = []
 
-export async function linksImport(): Promise<void> {
+export async function linksImport(): Promise<boolean> {
     const data = await storage.sync.get()
 
     for (const node of document.querySelectorAll('#bookmarks-container > *') ?? []) {
         node.remove()
     }
 
-    initBookmarkSync(data).then(() => {
-        createBookmarksDialog()
-    })
+    const ok = await initBookmarkSync(data)
+    if (!ok) {
+        return false
+    }
+    createBookmarksDialog()
+    return true
 }
 
-export async function initBookmarkSync(data: Sync): Promise<void> {
+export async function initBookmarkSync(data: Sync): Promise<boolean> {
     let treenode = await getBookmarkTree()
     let permission = !!treenode
 
@@ -57,14 +60,16 @@ export async function initBookmarkSync(data: Sync): Promise<void> {
     }
 
     if (!permission) {
-        return
+        return false
     }
 
     treenode = await getBookmarkTree()
 
     if (treenode) {
         browserBookmarkFolders = bookmarkTreeToFolderList(treenode[0], data)
+        return true
     }
+    return false
 }
 
 export function syncBookmarks(group: string): Link[] {

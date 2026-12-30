@@ -93,7 +93,7 @@ restoreOklchSnapshotSync()
 watchBrightnessVar()
 
 document.addEventListener('addon-background-applied', (event: Event) => {
-    const detail = (event as CustomEvent<{ img?: HTMLImageElement; color?: string }>).detail
+    const detail = (event as CustomEvent<{ img?: HTMLImageElement; color?: string; clear?: boolean }>).detail
     if (!detail) {
         return
     }

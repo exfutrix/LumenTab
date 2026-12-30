@@ -59,14 +59,33 @@ export const IS_MOBILE = navigator.userAgentData
     ? navigator.userAgentData.mobile
     : mobileUA.some((ua) => navigator.userAgent.includes(ua))
 
-const DEFAULT_LANG = (() => {
-    for (const code of Object.keys(langList)) {
-        if (navigator.language.replace('-', '_').includes(code)) {
-            return code as keyof typeof langList
-        }
+export function resolveDefaultLang(browserLang: string): keyof typeof langList {
+    const norm = (browserLang || 'en').replaceAll('_', '-').toLowerCase()
+    const keys = Object.keys(langList) as (keyof typeof langList)[]
+
+    // 1. Exact case-insensitive BCP 47 match (e.g. zh-CN, zh-TW, pt-BR)
+    const exact = keys.find((code) => code.toLowerCase() === norm)
+    if (exact) {
+        return exact
+    }
+
+    // 2. Primary language subtag match (e.g. fr-CA -> fr, zh-SG -> zh-CN)
+    const primary = norm.split('-')[0]
+    if (primary === 'zh') {
+        return 'zh-CN'
+    }
+    const base = keys.find((code) => code.toLowerCase() === primary)
+    if (base) {
+        return base
+    }
+    const prefixed = keys.find((code) => code.toLowerCase().startsWith(`${primary}-`))
+    if (prefixed) {
+        return prefixed
     }
     return 'en'
-})()
+}
+
+const DEFAULT_LANG = resolveDefaultLang(navigator.language)
 
 // Countries that use imperial units (Fahrenheit): US, Liberia, Myanmar, some Caribbean islands
 const DEFAULT_UNIT = (() => {

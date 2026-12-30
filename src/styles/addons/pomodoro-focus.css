@@ -97,9 +97,12 @@ body.addon-pomodoro-shown #bottomControls button:active {
 
 body.addon-pomodoro-idle #pmdr_modes,
 body.addon-pomodoro-idle #bottomControls,
+body.addon-pomodoro-idle #addon-widget-dock,
 body.addon-pomodoro-idle #addon-pomodoro-toggle,
 body.addon-pomodoro-idle #addon-widget-dock #addon-soundscape-toggle,
-body.addon-pomodoro-idle #addon-soundscape-panel {
+body.addon-pomodoro-idle #addon-soundscape-panel,
+body.addon-pomodoro-idle #show-settings,
+body.addon-pomodoro-idle #popup {
     opacity: 0;
     pointer-events: none;
 }
@@ -107,8 +110,11 @@ body.addon-pomodoro-idle #addon-soundscape-panel {
 @media (prefers-reduced-motion: no-preference) {
     body.addon-pomodoro-shown #pmdr_modes,
     body.addon-pomodoro-shown #bottomControls,
+    body.addon-pomodoro-shown #addon-widget-dock,
     body.addon-pomodoro-shown #addon-pomodoro-toggle,
     body.addon-pomodoro-shown #addon-soundscape-toggle,
+    body.addon-pomodoro-shown #show-settings,
+    body.addon-pomodoro-shown #popup,
     body.addon-pomodoro-shown #bottomControls button {
         transition:
             opacity 420ms cubic-bezier(0.22, 1, 0.36, 1),

@@ -272,8 +272,14 @@ function ensureDom(): void {
     importBtn.className = 'addon-qa-secondary'
     importBtn.textContent = '从浏览器书签导入'
     importBtn.addEventListener('click', () => {
-        closeQuickAddDialog()
-        void import('../features/links/bookmarks.ts').then((mod) => mod.linksImport())
+        void import('../features/links/bookmarks.ts').then(async (mod) => {
+            const ok = await mod.linksImport()
+            if (ok) {
+                closeQuickAddDialog()
+            } else {
+                showAddonToast('未授予书签权限，无法导入浏览器书签')
+            }
+        })
     })
     submitBtnEl = document.createElement('button')
     submitBtnEl.type = 'button'

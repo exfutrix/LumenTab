@@ -68,20 +68,24 @@ export interface RainPerfState {
     tier: RainQualityTier
     samples: number[]
     slowCount: number
+    consecutiveSpikes: number
     lastDowngradeAt: number
 }
 
 const PERF_WINDOW = 30
 const PERF_SLOW_THRESHOLD = 18
+const PERF_SPIKE_DOWNGRADE_STREAK = 4
 const PERF_COOLDOWN_MS = 4000
 const PERF_TAB_SPIKE_MS = 500
 const PERF_SLOW_FACTOR = 1.8
+const WALLPAPER_WAIT_MS = 3500
 
 export function createRainPerfState(startedAt = 0): RainPerfState {
     return {
         tier: 0,
         samples: [],
         slowCount: 0,
+        consecutiveSpikes: 0,
         lastDowngradeAt: startedAt,
     }
 }
@@ -93,14 +97,34 @@ export function stepRainPerfState(
     throttled: boolean,
     frameBudgetMs = ACTIVE_FRAME_MS,
 ): RainQualityTier | null {
-    if (throttled || state.tier >= 2 || !Number.isFinite(elapsedMs)) {
-        return null
-    }
-    if (elapsedMs > PERF_TAB_SPIKE_MS || elapsedMs <= 0) {
+    if (throttled || state.tier >= 2 || !Number.isFinite(elapsedMs) || elapsedMs <= 0) {
         return null
     }
 
-    const isSlow = elapsedMs > frameBudgetMs * PERF_SLOW_FACTOR ? 1 : 0
+    let isSlow = 0
+    if (elapsedMs > PERF_TAB_SPIKE_MS) {
+        state.consecutiveSpikes += 1
+        // Ignore a single isolated tab-switch/GC pause; sustained >500ms frames indicate severe slowness
+        if (state.consecutiveSpikes === 1) {
+            return null
+        }
+        isSlow = 1
+        if (
+            state.consecutiveSpikes >= PERF_SPIKE_DOWNGRADE_STREAK &&
+            nowMs - state.lastDowngradeAt >= PERF_COOLDOWN_MS
+        ) {
+            state.tier = (state.tier + 1) as RainQualityTier
+            state.samples.length = 0
+            state.slowCount = 0
+            state.consecutiveSpikes = 0
+            state.lastDowngradeAt = nowMs
+            return state.tier
+        }
+    } else {
+        state.consecutiveSpikes = 0
+        isSlow = elapsedMs > frameBudgetMs * PERF_SLOW_FACTOR ? 1 : 0
+    }
+
     state.samples.push(isSlow)
     state.slowCount += isSlow
     if (state.samples.length > PERF_WINDOW) {
@@ -115,6 +139,7 @@ export function stepRainPerfState(
         state.tier = (state.tier + 1) as RainQualityTier
         state.samples.length = 0
         state.slowCount = 0
+        state.consecutiveSpikes = 0
         state.lastDowngradeAt = nowMs
         return state.tier
     }
@@ -138,6 +163,7 @@ let reducedMotion = false
 let applySeq = 0
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
 let hideTimer: ReturnType<typeof setTimeout> | undefined
+let wallpaperWaitTimer: ReturnType<typeof setTimeout> | undefined
 let seenWallpaper = ''
 let wallpaperFadePending = false
 let wallpaperImage: { url: string; load: Promise<HTMLImageElement> } | undefined
@@ -338,6 +364,7 @@ async function syncRainScene(): Promise<void> {
     const wantsRain = shouldShowRain()
 
     if (!wantsRain || reducedMotion) {
+        clearWallpaperWaitTimer()
         stopWindow()
         setRainActive(false)
         publishStatus(reducedMotion && wantsRain ? '已按减少动态关闭雨效' : '')
@@ -351,11 +378,22 @@ async function syncRainScene(): Promise<void> {
 
     const preset = density === 'heavy' ? HEAVY_PRESET : LIGHT_PRESET
 
-    // The photo is often still loading on a new tab. Wait for it instead of flashing the 2D rain.
+    // The photo is often still loading on a new tab. Wait briefly, then fall back to 2D fine rain.
     if (!windowBroken && wallpaperPending()) {
+        if (wallpaperWaitTimer === undefined) {
+            wallpaperWaitTimer = globalThis.setTimeout(() => {
+                wallpaperWaitTimer = undefined
+                if (shouldShowRain() && !reducedMotion && !windowBroken && wallpaperPending()) {
+                    stopWindow()
+                    setRainActive(true, preset.fallbackIntensity)
+                    publishStatus('壁纸加载超时，已用细雨')
+                }
+            }, WALLPAPER_WAIT_MS)
+        }
         return
     }
 
+    clearWallpaperWaitTimer()
     const windowReady = await tryStartWindow(preset, seq)
     if (seq !== applySeq) {
         return
@@ -584,6 +622,7 @@ function startLoop(): void {
     pendingSteps = 0
     perfState.samples.length = 0
     perfState.slowCount = 0
+    perfState.consecutiveSpikes = 0
     perfState.lastDowngradeAt = performance.now()
     syncThrottleState()
     rafId = requestAnimationFrame(renderFrame)
@@ -816,6 +855,13 @@ function readCssNumber(name: string, fallback: number): number {
     const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
     const value = Number.parseFloat(raw)
     return Number.isFinite(value) ? value : fallback
+}
+
+function clearWallpaperWaitTimer(): void {
+    if (wallpaperWaitTimer !== undefined) {
+        globalThis.clearTimeout(wallpaperWaitTimer)
+        wallpaperWaitTimer = undefined
+    }
 }
 
 function publishStatus(text: string): void {

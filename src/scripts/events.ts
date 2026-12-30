@@ -26,6 +26,7 @@ function keyboardUserActions(advanced: Advanced, event: KeyboardEvent): void {
 
     if (code === 'Escape') {
         if (type !== 'keydown') return
+        if (event.isComposing || event.keyCode === 229) return
         if (event.repeat) {
             event.preventDefault()
             return

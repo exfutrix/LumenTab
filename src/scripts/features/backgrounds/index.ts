@@ -419,6 +419,10 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
         }
     }
 
+    if (list.length === 0) {
+        return
+    }
+
     if (!needNew) {
         applyBackground(list[0])
         return
@@ -468,7 +472,7 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
     }
 }
 
-async function fetchNewBackgrounds(backgrounds: Backgrounds): Promise<Record<string, Background[]>> {
+async function fetchNewBackgrounds(backgrounds: Backgrounds): Promise<Record<string, Background[]> | undefined> {
     switch (backgrounds.type) {
         case 'files':
         case 'urls':
@@ -502,17 +506,25 @@ async function fetchNewBackgrounds(backgrounds: Backgrounds): Promise<Record<str
     const search = query ? `&query=${query}` : ''
 
     const url = base + path + screen + search
-    const resp = await fetch(url)
-    const json = await resp.json()
 
-    const areImages = type === 'images' && Object.keys(json)?.every((key) => key.includes('images'))
-    const areVideos = type === 'videos' && Object.keys(json)?.every((key) => key.includes('videos'))
+    try {
+        const resp = await fetch(url)
+        if (!resp.ok) {
+            return undefined
+        }
 
-    if (areImages || areVideos) {
-        return json
+        const json = await resp.json()
+        const areImages = type === 'images' && Object.keys(json)?.every((key) => key.includes('images'))
+        const areVideos = type === 'videos' && Object.keys(json)?.every((key) => key.includes('videos'))
+
+        if (areImages || areVideos) {
+            return json
+        }
+
+        return undefined
+    } catch {
+        return undefined
     }
-
-    throw new Error('Received JSON is bad')
 }
 
 function findCollectionName(backgrounds: Backgrounds, local: Local): string {
@@ -702,6 +714,10 @@ function createImageItem(src: string, media: BackgroundImage, callback?: () => v
         if (callback) {
             callback()
         }
+    })
+
+    img.addEventListener('error', () => {
+        document.dispatchEvent(new CustomEvent('addon-background-applied', { detail: { clear: true } }))
     })
 
     img.src = src

@@ -296,6 +296,9 @@ function setSubmitOnEnter(theButton: string): void {
         buttonToSubmit = document.getElementById(theButton ?? 'edit-apply') as HTMLButtonElement
 
         document.getElementById('editlink-form')?.addEventListener('keydown', (event) => {
+            if (event.isComposing || event.keyCode === 229) {
+                return
+            }
             if (event.key === 'Enter') {
                 event.preventDefault() // prevent default submit
                 buttonToSubmit.click() // triggers demanded button

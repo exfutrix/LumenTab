@@ -4,6 +4,7 @@ import { onSettingsLoad } from '../../utils/onsettingsload.ts'
 import { networkForm } from '../../shared/form.ts'
 import { fadeOut } from '../../shared/dom.ts'
 import { storage } from '../../storage.ts'
+import { importAddonConfig } from '../../addons/addon-store.ts'
 
 import type { Local, SyncType } from '../../../types/local.ts'
 
@@ -44,8 +45,12 @@ async function updateSyncOption(update: SyncUpdate): Promise<void> {
             try {
                 const id = local.gistId ?? ''
                 const token = local.gistToken ?? ''
-                const update = await retrieveGist(token, id)
-                storage.sync.set(update)
+                const incoming = { ...await retrieveGist(token, id) }
+                if ('lumentabAddons' in incoming) {
+                    importAddonConfig(incoming.lumentabAddons)
+                    delete incoming.lumentabAddons
+                }
+                await storage.sync.set(incoming)
                 fadeOut()
             } catch (err) {
                 gistsyncform.warn(err as string)
@@ -56,8 +61,12 @@ async function updateSyncOption(update: SyncUpdate): Promise<void> {
             urlsyncform.load()
 
             try {
-                const update = await receiveFromURL(local.distantUrl)
-                storage.sync.set(update)
+                const incoming = { ...await receiveFromURL(local.distantUrl) }
+                if ('lumentabAddons' in incoming) {
+                    importAddonConfig(incoming.lumentabAddons)
+                    delete incoming.lumentabAddons
+                }
+                await storage.sync.set(incoming)
                 fadeOut()
             } catch (err) {
                 urlsyncform.warn(err as string)

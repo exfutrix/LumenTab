@@ -333,7 +333,7 @@ export function resolveFallbackSearch(
 
     if (engine === 'custom') {
         const rawTemplate = (searchbar?.request ?? '').trim()
-        if (rawTemplate.includes('%s')) {
+        if (rawTemplate.includes('%s') && !/\s/.test(rawTemplate)) {
             const candidate = /^https?:\/\//i.test(rawTemplate) ? rawTemplate : `https://${rawTemplate}`
             try {
                 const targetUrl = candidate.replace('%s', encoded)

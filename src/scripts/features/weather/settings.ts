@@ -72,7 +72,6 @@ export async function weatherUpdate(update: WeatherUpdate): Promise<void> {
     }
 
     if (update.geol) {
-        console.log(update.geol)
         updateGeolocation(update.geol, weather, lastWeather)
         return
     }

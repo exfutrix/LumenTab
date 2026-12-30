@@ -23,7 +23,7 @@
         "@types/chrome": "npm:@types/chrome@0.2.9",
         "@victr/deepmerge": "npm:@victr/deepmerge@^1.3.2",
         "clickdown": "npm:clickdown@^1.3.4",
-        "esbuild": "npm:esbuild@^0.28.2",
+        "esbuild": "npm:esbuild@~0.28.2",
         "fake-indexeddb": "npm:fake-indexeddb@^6.2.7",
         "happy-dom": "npm:happy-dom@21.0.4",
         "pocket-editor": "npm:pocket-editor@^2.6.0",

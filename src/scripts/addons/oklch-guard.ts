@@ -265,7 +265,13 @@ export function applyOklchVisualTokens(meta: OklchPaletteMeta | null, persist = 
     }
 }
 
-export function analyzeBackgroundEvent(detail: { img?: HTMLImageElement; color?: string }): OklchPaletteMeta | null {
+export function analyzeBackgroundEvent(
+    detail: { img?: HTMLImageElement; color?: string; clear?: boolean },
+): OklchPaletteMeta | null {
+    if (detail.clear) {
+        applyOklchVisualTokens(null, true)
+        return null
+    }
     const brightness = readCssBrightness()
     const meta = detail.img
         ? extractOklchFromImage(detail.img, detail.color, brightness)

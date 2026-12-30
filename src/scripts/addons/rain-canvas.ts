@@ -14,10 +14,14 @@ const MIN_DROPS = 56
 const MAX_DROPS = 84
 const MAX_DPR = 1.75
 const FADE_MS = 240
+const ACTIVE_FRAME_MS = 20
+const THROTTLED_FRAME_MS = 66
 
 let canvasEl: HTMLCanvasElement | null = null
 let reducedMotion = false
 let isLightBackdrop = false
+let throttled = false
+let settingsObserved = false
 let width = 0
 let height = 0
 let dpr = 1
@@ -87,6 +91,45 @@ function bindRainCanvas(): void {
         attributes: true,
         attributeFilter: ['data-theme'],
     })
+
+    const bodyObserver = new MutationObserver(() => {
+        syncThrottleState()
+        observeSettingsDrawer()
+    })
+    bodyObserver.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['class'],
+    })
+    observeSettingsDrawer()
+    syncThrottleState()
+}
+
+function observeSettingsDrawer(): void {
+    if (settingsObserved) {
+        return
+    }
+    const settings = document.getElementById('settings')
+    if (!settings) {
+        return
+    }
+    settingsObserved = true
+    new MutationObserver(() => {
+        syncThrottleState()
+    }).observe(settings, {
+        attributes: true,
+        attributeFilter: ['class'],
+    })
+}
+
+function syncThrottleState(): void {
+    const next = document.body.classList.contains('addon-search-open') ||
+        document.body.classList.contains('addon-notes-open') ||
+        document.body.classList.contains('addon-quick-add-open') ||
+        !!document.getElementById('settings')?.classList.contains('shown')
+    if (throttled && !next) {
+        lastTs = 0
+    }
+    throttled = next
 }
 
 function syncRainLoop(): void {
@@ -206,6 +249,12 @@ function renderFrame(ts: number): void {
 
     if (lastTs === 0) {
         lastTs = ts
+    } else {
+        const minFrameMs = throttled ? THROTTLED_FRAME_MS : ACTIVE_FRAME_MS
+        if (ts - lastTs < minFrameMs) {
+            rafId = requestAnimationFrame(renderFrame)
+            return
+        }
     }
 
     const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000))

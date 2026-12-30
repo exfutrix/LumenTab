@@ -348,7 +348,7 @@ function initGlitter(): { start: () => void; stop: () => void } {
 
     return {
         start(): void {
-            if (rafId !== null) {
+            if (rafId !== null || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
                 return
             }
 
