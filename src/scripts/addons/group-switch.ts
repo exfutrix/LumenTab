@@ -1,11 +1,61 @@
 import { initblocks } from '../features/links/index.ts'
 import { storage } from '../storage.ts'
+import { readAddonConfig, setGroupCollapsedPref } from './addon-store.ts'
 
 import type { Sync } from '../../types/sync.ts'
 
-const COLLAPSE_KEY = 'bonjourr-addon-groups-collapsed'
+export interface WheelGateState {
+    accum: number
+    lastTs: number
+    cooldownUntil: number
+}
+
+export const GROUP_WHEEL_THRESHOLD = 48
+export const GROUP_WHEEL_COOLDOWN_MS = 260
+export const GROUP_WHEEL_RESET_GAP_MS = 220
+
+export function createWheelGateState(): WheelGateState {
+    return {
+        accum: 0,
+        lastTs: 0,
+        cooldownUntil: 0,
+    }
+}
+
+export function stepGroupWheel(
+    state: WheelGateState,
+    deltaY: number,
+    deltaMode: number,
+    now: number,
+    threshold = GROUP_WHEEL_THRESHOLD,
+    cooldownMs = GROUP_WHEEL_COOLDOWN_MS,
+    resetGapMs = GROUP_WHEEL_RESET_GAP_MS,
+): -1 | 0 | 1 {
+    const delta = deltaMode === 1 ? deltaY * 16 : deltaMode === 2 ? deltaY * 120 : deltaY
+    if (!Number.isFinite(delta) || delta === 0) {
+        return 0
+    }
+    if (now < state.cooldownUntil) {
+        state.accum = 0
+        return 0
+    }
+    if (now - state.lastTs > resetGapMs || (state.accum !== 0 && Math.sign(delta) !== Math.sign(state.accum))) {
+        state.accum = 0
+    }
+    state.accum += delta
+    state.lastTs = now
+    if (Math.abs(state.accum) >= threshold) {
+        const direction: -1 | 1 = state.accum > 0 ? 1 : -1
+        state.accum = 0
+        state.cooldownUntil = now + cooldownMs
+        return direction
+    }
+    return 0
+}
+
 const domlinkblocks = document.getElementById('linkblocks') as HTMLDivElement | null
 const domlinkmini = document.getElementById('link-mini') as HTMLDivElement | null
+const wheelGate = createWheelGateState()
 
 let measuring = false
 let slotHeight = 0
@@ -153,13 +203,20 @@ function onGroupWheel(event: Event): void {
     event.preventDefault()
     event.stopImmediatePropagation()
 
+    const wheelEvent = event as WheelEvent
+    const direction = stepGroupWheel(wheelGate, wheelEvent.deltaY, wheelEvent.deltaMode, performance.now())
+    if (direction === 0) {
+        return
+    }
+
     const buttons = Array.from(
         document.querySelectorAll<HTMLButtonElement>('.link-title:not(.add-group)[data-group]'),
     )
+    if (buttons.length === 0) {
+        return
+    }
     const index = buttons.findIndex((btn) => btn.classList.contains('selected-group'))
-    const button = buttons[
-        (index + ((event as WheelEvent).deltaY > 0 ? 1 : -1) + buttons.length) % buttons.length
-    ]
+    const button = buttons[(index + direction + buttons.length) % buttons.length]
 
     if (button) {
         switchToGroup(button)
@@ -213,12 +270,7 @@ function toggleCollapsed(): void {
 
 function setCollapsed(next: boolean): void {
     collapsed = next
-
-    if (next) {
-        localStorage.setItem(COLLAPSE_KEY, '1')
-    } else {
-        localStorage.removeItem(COLLAPSE_KEY)
-    }
+    setGroupCollapsedPref(next)
 }
 
 function applyCollapsedState(): void {
@@ -432,5 +484,5 @@ function applySlotHeight(height: number): void {
 }
 
 function readCollapsed(): boolean {
-    return localStorage.getItem(COLLAPSE_KEY) === '1'
+    return readAddonConfig().groupSwitch.collapsed
 }

@@ -1,0 +1,342 @@
+import { quickLinks } from '../features/links/index.ts'
+import { storage } from '../storage.ts'
+import { showAddonToast } from './addon-toast.ts'
+
+export interface ParsedLinkInput {
+    title: string
+    url: string
+}
+
+const KNOWN_HOST_TITLES: Record<string, string> = {
+    'github.com': 'GitHub',
+    'gitee.com': 'Gitee',
+    'bilibili.com': '哔哩哔哩',
+    'zhihu.com': '知乎',
+    'youtube.com': 'YouTube',
+    'xiaohongshu.com': '小红书',
+    'douban.com': '豆瓣',
+    'weibo.com': '微博',
+    'juejin.cn': '掘金',
+    'v2ex.com': 'V2EX',
+    'developer.mozilla.org': 'MDN',
+    'npmjs.com': 'npm',
+    'stackoverflow.com': 'Stack Overflow',
+    'reddit.com': 'Reddit',
+    'x.com': 'X',
+    'twitter.com': 'Twitter',
+    'taobao.com': '淘宝',
+    'jd.com': '京东',
+    'google.com': 'Google',
+    'bing.com': 'Bing',
+    'baidu.com': '百度',
+    'duckduckgo.com': 'DuckDuckGo',
+}
+
+export function normalizeLinkUrl(raw: string): string | null {
+    const trimmed = raw.trim().replace(/^<|>$/g, '')
+    if (!trimmed || /\s/.test(trimmed)) {
+        return null
+    }
+    const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+    try {
+        const parsed = new URL(candidate)
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            return null
+        }
+        const host = parsed.hostname.toLowerCase()
+        if (!host || (host !== 'localhost' && !host.includes('.'))) {
+            return null
+        }
+        if (host !== 'localhost' && !/^[a-z0-9.-]+$/i.test(host)) {
+            return null
+        }
+        return parsed.href
+    } catch {
+        return null
+    }
+}
+
+export function inferTitleFromUrl(url: string): string {
+    try {
+        const host = new URL(url).hostname.toLowerCase().replace(/^www\./, '')
+        const known = KNOWN_HOST_TITLES[host]
+        if (known) {
+            return known
+        }
+        if (host.endsWith('.wikipedia.org')) {
+            return 'Wikipedia'
+        }
+        const parts = host.split('.')
+        const label = parts.length >= 2 ? parts[parts.length - 2] : host
+        if (label.length <= 2) {
+            return host
+        }
+        return label[0].toUpperCase() + label.slice(1)
+    } catch {
+        return url
+    }
+}
+
+export function parseSingleLinkLine(line: string): ParsedLinkInput | null {
+    const trimmed = line.trim()
+    if (!trimmed) {
+        return null
+    }
+
+    // 1. Markdown link: [Title](url)
+    const mdMatch = trimmed.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/)
+    if (mdMatch) {
+        const url = normalizeLinkUrl(mdMatch[2])
+        if (url) {
+            const title = mdMatch[1].trim() || inferTitleFromUrl(url)
+            return { title, url }
+        }
+    }
+
+    // 2. Common delimiters: pipe, tab, spaced hyphen, comma
+    for (const sep of ['|', '\t', ' - ', ', ']) {
+        const idx = trimmed.indexOf(sep)
+        if (idx === -1) {
+            continue
+        }
+        const left = trimmed.slice(0, idx).trim()
+        const right = trimmed.slice(idx + sep.length).trim()
+        const rightUrl = normalizeLinkUrl(right)
+        if (rightUrl) {
+            return { title: left || inferTitleFromUrl(rightUrl), url: rightUrl }
+        }
+        const leftUrl = normalizeLinkUrl(left)
+        if (leftUrl) {
+            return { title: right || inferTitleFromUrl(leftUrl), url: leftUrl }
+        }
+    }
+
+    // 3. Space-separated: first or last token is a URL
+    const tokens = trimmed.split(/\s+/)
+    if (tokens.length >= 2) {
+        const lastUrl = normalizeLinkUrl(tokens[tokens.length - 1])
+        if (lastUrl) {
+            const title = tokens.slice(0, -1).join(' ').trim() || inferTitleFromUrl(lastUrl)
+            return { title, url: lastUrl }
+        }
+        const firstUrl = normalizeLinkUrl(tokens[0])
+        if (firstUrl) {
+            const title = tokens.slice(1).join(' ').trim() || inferTitleFromUrl(firstUrl)
+            return { title, url: firstUrl }
+        }
+    }
+
+    // 4. Plain URL or domain
+    const plainUrl = normalizeLinkUrl(trimmed)
+    if (plainUrl) {
+        return { title: inferTitleFromUrl(plainUrl), url: plainUrl }
+    }
+
+    return null
+}
+
+export function parseBulkLinks(text: string): ParsedLinkInput[] {
+    const seen = new Set<string>()
+    const results: ParsedLinkInput[] = []
+    for (const line of text.split(/\r?\n/)) {
+        const parsed = parseSingleLinkLine(line)
+        if (!parsed || seen.has(parsed.url)) {
+            continue
+        }
+        seen.add(parsed.url)
+        results.push(parsed)
+    }
+    return results
+}
+
+let backdropEl: HTMLDivElement | null = null
+let dialogEl: HTMLDivElement | null = null
+let textareaEl: HTMLTextAreaElement | null = null
+let groupRowEl: HTMLLabelElement | null = null
+let groupSelectEl: HTMLSelectElement | null = null
+let countEl: HTMLSpanElement | null = null
+let submitBtnEl: HTMLButtonElement | null = null
+let dialogOpen = false
+
+function isImeEvent(event: KeyboardEvent): boolean {
+    return Boolean(event.isComposing || event.keyCode === 229)
+}
+
+function updatePreview(): ParsedLinkInput[] {
+    const parsed = parseBulkLinks(textareaEl?.value ?? '')
+    if (countEl) {
+        countEl.textContent = parsed.length > 0
+            ? `已识别 ${parsed.length} 条链接`
+            : '支持每行一条：网址 / 标题 网址 / 标题 | 网址 / [标题](网址)'
+    }
+    if (submitBtnEl) {
+        submitBtnEl.disabled = parsed.length === 0
+        submitBtnEl.textContent = parsed.length > 0 ? `添加 ${parsed.length} 条` : '添加链接'
+    }
+    return parsed
+}
+
+async function submitQuickAdd(): Promise<void> {
+    const items = updatePreview()
+    if (items.length === 0) {
+        return
+    }
+    const group = groupRowEl && !groupRowEl.hidden ? groupSelectEl?.value || undefined : undefined
+    const payload = items.map((item) => group ? { ...item, group } : item)
+    closeQuickAddDialog()
+    await quickLinks(undefined, { addLinks: payload })
+    showAddonToast(`已添加 ${items.length} 个链接`)
+}
+
+function ensureDom(): void {
+    if (dialogEl) {
+        return
+    }
+
+    backdropEl = document.createElement('div')
+    backdropEl.id = 'addon-quick-add-backdrop'
+    backdropEl.addEventListener('pointerdown', () => {
+        closeQuickAddDialog()
+    })
+
+    dialogEl = document.createElement('div')
+    dialogEl.id = 'addon-quick-add'
+    dialogEl.setAttribute('role', 'dialog')
+    dialogEl.setAttribute('aria-modal', 'true')
+    dialogEl.setAttribute('aria-label', '批量添加快速链接')
+
+    const header = document.createElement('div')
+    header.className = 'addon-qa-head'
+    const title = document.createElement('strong')
+    title.textContent = '快速 / 批量添加链接'
+    const closeBtn = document.createElement('button')
+    closeBtn.type = 'button'
+    closeBtn.className = 'addon-qa-close'
+    closeBtn.textContent = 'ESC'
+    closeBtn.setAttribute('aria-label', '关闭')
+    closeBtn.addEventListener('click', () => {
+        closeQuickAddDialog()
+    })
+    header.append(title, closeBtn)
+
+    groupRowEl = document.createElement('label')
+    groupRowEl.className = 'addon-qa-group'
+    const groupLabel = document.createElement('span')
+    groupLabel.textContent = '目标分组'
+    groupSelectEl = document.createElement('select')
+    groupSelectEl.id = 'addon-qa-group'
+    groupRowEl.append(groupLabel, groupSelectEl)
+
+    textareaEl = document.createElement('textarea')
+    textareaEl.id = 'addon-qa-input'
+    textareaEl.rows = 6
+    textareaEl.spellcheck = false
+    textareaEl.placeholder = [
+        'github.com',
+        '哔哩哔哩 https://www.bilibili.com',
+        'MDN | https://developer.mozilla.org/zh-CN/',
+        '[知乎](https://www.zhihu.com)',
+    ].join('\n')
+    textareaEl.addEventListener('input', () => {
+        updatePreview()
+    })
+    textareaEl.addEventListener('keydown', (event: KeyboardEvent) => {
+        if (isImeEvent(event)) {
+            return
+        }
+        if (event.key === 'Escape') {
+            event.preventDefault()
+            event.stopPropagation()
+            closeQuickAddDialog()
+            return
+        }
+        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+            event.preventDefault()
+            void submitQuickAdd()
+        }
+    })
+
+    const meta = document.createElement('div')
+    meta.className = 'addon-qa-meta'
+    countEl = document.createElement('span')
+    countEl.className = 'addon-qa-count'
+    const shortcutHint = document.createElement('span')
+    shortcutHint.className = 'addon-qa-kbd'
+    shortcutHint.textContent = 'Ctrl+Enter 提交'
+    meta.append(countEl, shortcutHint)
+
+    const actions = document.createElement('div')
+    actions.className = 'addon-qa-actions'
+    const importBtn = document.createElement('button')
+    importBtn.type = 'button'
+    importBtn.className = 'addon-qa-secondary'
+    importBtn.textContent = '从浏览器书签导入'
+    importBtn.addEventListener('click', () => {
+        closeQuickAddDialog()
+        void import('../features/links/bookmarks.ts').then((mod) => mod.linksImport())
+    })
+    submitBtnEl = document.createElement('button')
+    submitBtnEl.type = 'button'
+    submitBtnEl.className = 'addon-qa-primary'
+    submitBtnEl.addEventListener('click', () => {
+        void submitQuickAdd()
+    })
+    actions.append(importBtn, submitBtnEl)
+
+    dialogEl.append(header, groupRowEl, textareaEl, meta, actions)
+    document.body.append(backdropEl, dialogEl)
+}
+
+export function openQuickAddDialog(initialText = ''): void {
+    ensureDom()
+    if (!backdropEl || !dialogEl || !textareaEl || !groupRowEl || !groupSelectEl) {
+        return
+    }
+
+    dialogOpen = true
+    document.dispatchEvent(new Event('addon-overlay-open'))
+    document.body.classList.add('addon-quick-add-open')
+    backdropEl.classList.add('is-open')
+    dialogEl.classList.add('is-open')
+    textareaEl.value = initialText
+    updatePreview()
+
+    void storage.sync.get().then((sync) => {
+        if (!groupRowEl || !groupSelectEl) {
+            return
+        }
+        const synced = new Set(sync.linkgroups?.synced ?? [])
+        const editable = (sync.linkgroups?.groups ?? []).filter((g) => !synced.has(g))
+        groupSelectEl.innerHTML = ''
+        if (!sync.linkgroups?.on || editable.length <= 1) {
+            groupRowEl.hidden = true
+            return
+        }
+        groupRowEl.hidden = false
+        for (const name of editable) {
+            const option = document.createElement('option')
+            option.value = name
+            option.textContent = name === 'default' ? '默认分组' : name
+            groupSelectEl.appendChild(option)
+        }
+        const preferred = editable.includes(sync.linkgroups.selected) ? sync.linkgroups.selected : editable[0]
+        groupSelectEl.value = preferred
+    })
+
+    requestAnimationFrame(() => {
+        textareaEl?.focus()
+        const len = textareaEl?.value.length ?? 0
+        textareaEl?.setSelectionRange(len, len)
+    })
+}
+
+export function closeQuickAddDialog(): void {
+    if (!dialogOpen) {
+        return
+    }
+    dialogOpen = false
+    document.body.classList.remove('addon-quick-add-open')
+    backdropEl?.classList.remove('is-open')
+    dialogEl?.classList.remove('is-open')
+    textareaEl?.blur()
+}

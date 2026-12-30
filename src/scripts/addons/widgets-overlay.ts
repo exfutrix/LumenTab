@@ -1,5 +1,69 @@
 import { isTypingTarget } from '../features/links/helpers.ts'
-import { pomodoro } from '../features/pomodoro.ts'
+import { pomodoro, startPomodoroFocus } from '../features/pomodoro.ts'
+import { recordLinkFrecency } from './addon-store.ts'
+
+export type LauncherKeyResult =
+    | { action: 'open'; seed: string }
+    | { action: 'toggle' }
+    | null
+
+export interface LauncherKeyInput {
+    key: string
+    code: string
+    ctrlKey: boolean
+    metaKey: boolean
+    altKey: boolean
+    shiftKey: boolean
+    repeat: boolean
+    isComposing: boolean
+    keyCode: number
+    typing: boolean
+    typingSpotlight: boolean
+    settingsOpen: boolean
+    contextMenuOpen: boolean
+    soundscapeOpen: boolean
+    searchOpen: boolean
+    pomodoroOpen: boolean
+    notesOpen: boolean
+}
+
+export function resolveLauncherKey(input: LauncherKeyInput): LauncherKeyResult {
+    if (input.isComposing || input.keyCode === 229 || input.repeat) {
+        return null
+    }
+
+    const isCtrlOrMetaK = input.code === 'KeyK' && (input.ctrlKey || input.metaKey) && !input.altKey && !input.shiftKey
+    if (isCtrlOrMetaK) {
+        if (input.pomodoroOpen || (input.typing && !input.typingSpotlight)) {
+            return null
+        }
+        return { action: 'toggle' }
+    }
+
+    if (input.ctrlKey || input.metaKey || input.altKey) {
+        return null
+    }
+    if (
+        input.typing ||
+        input.settingsOpen ||
+        input.contextMenuOpen ||
+        input.soundscapeOpen ||
+        input.searchOpen ||
+        input.pomodoroOpen ||
+        input.notesOpen
+    ) {
+        return null
+    }
+
+    if (input.key === '/' || (input.key === 'Tab' && !input.shiftKey)) {
+        return { action: 'open', seed: '' }
+    }
+    if (input.key.length === 1 && input.key !== ' ') {
+        return { action: 'open', seed: input.key }
+    }
+
+    return null
+}
 
 const OVERLAY_WIDGETS = new Set(['notes', 'quotes', 'pomodoro', 'searchbar'])
 
@@ -15,18 +79,75 @@ type SpotlightModule = typeof import('./spotlight.ts')
 let notesOpen = false
 let pomodoroOpen = false
 let searchOpen = false
+let pendingSeed = ''
 let spotlightMod: SpotlightModule | null = null
 let spotlightLoad: Promise<SpotlightModule> | null = null
 let pomodoroFadeTimer: ReturnType<typeof setTimeout> | undefined
 let popupWaits = 0
+
+export function shouldFocusCleanPage(search: string): boolean {
+    try {
+        return new URLSearchParams(search).get('ready') === '1'
+    } catch {
+        return false
+    }
+}
+
+function focusPageSilently(): void {
+    document.body.tabIndex = -1
+    if (!document.activeElement || document.activeElement === document.documentElement) {
+        document.body.focus({ preventScroll: true })
+    }
+}
 
 queueMicrotask(() => {
     mountDock()
     bindWidgetControls()
     watchWidgetState()
     syncWidgetChrome()
+    syncSettingsInert()
     stripOverlayWidgetsFromGrid()
+    scheduleSpotlightPrefetch()
+    if (shouldFocusCleanPage(globalThis.location?.search ?? '')) {
+        try {
+            const cleanUrl = `${globalThis.location.pathname}${globalThis.location.hash}`
+            globalThis.history.replaceState(null, '', cleanUrl)
+        } catch {
+            // Ignore history restrictions
+        }
+        focusPageSilently()
+        requestAnimationFrame(focusPageSilently)
+        globalThis.setTimeout(focusPageSilently, 60)
+    }
 })
+
+function syncSettingsInert(): void {
+    const settings = document.getElementById('settings') as (HTMLElement & { inert?: boolean }) | null
+    if (!settings) {
+        return
+    }
+    settings.inert = !settings.classList.contains('shown')
+}
+
+function scheduleSpotlightPrefetch(): void {
+    if (spotlightMod || spotlightLoad) {
+        return
+    }
+    const ric = (globalThis as typeof globalThis & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+    }).requestIdleCallback
+    if (typeof ric === 'function') {
+        ric(() => {
+            void loadSpotlight()
+        }, { timeout: 1500 })
+        return
+    }
+    if (!('Deno' in globalThis)) {
+        globalThis.setTimeout(() => {
+            void loadSpotlight()
+        }, 800)
+    }
+}
 
 function mountDock(): void {
     if (document.getElementById('addon-widget-dock')) {
@@ -36,13 +157,13 @@ function mountDock(): void {
     const dock = document.createElement('div')
     dock.id = 'addon-widget-dock'
     dock.innerHTML = `
-        <button type="button" id="addon-search-toggle" class="is-available" title="Spotlight (Alt+K / Ctrl+K / /)" aria-label="Spotlight">
+        <button type="button" id="addon-search-toggle" class="is-available" title="Spotlight (直接打字或按 /)" aria-label="Spotlight">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.6" cy="10.6" r="5.4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M14.8 14.8 19.2 19.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
         </button>
-        <button type="button" id="addon-pomodoro-toggle" title="Pomodoro" aria-label="Pomodoro">
+        <button type="button" id="addon-pomodoro-toggle" title="番茄钟专注" aria-label="Pomodoro">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 13V9.4M9.2 3.8h5.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
         </button>
-        <button type="button" id="addon-notes-toggle" title="Notes (Alt+Shift+N)" aria-label="Notes">
+        <button type="button" id="addon-notes-toggle" title="悬浮笔记" aria-label="Notes">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8h7.2L17.8 8.4V19.2H7z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M14.1 4.9v3.6h3.5M9.2 12h5.6M9.2 15.2h4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
         </button>
     `
@@ -95,17 +216,24 @@ function bindWidgetControls(): void {
 
     document.addEventListener('addon-focus-command', (event: Event) => {
         const detail = (event as CustomEvent<{ minutes?: number; start?: boolean }>).detail
-        if (pomodoroContainer?.classList.contains('hidden')) {
-            pomodoro(undefined, { on: true })
+        const mins = detail?.minutes ?? 25
+        if (detail?.start) {
+            // Dispatch audio synchronously inside the originating user gesture stack
+            document.dispatchEvent(new CustomEvent('addon-pomodoro-audio', { detail: { action: 'start' } }))
         }
-        if (detail?.minutes) {
-            pomodoro(undefined, { mode: 'pomodoro', timeFor: { pomodoro: detail.minutes * 60 } })
-        }
+        pomodoroContainer?.classList.remove('hidden')
         setPomodoroOpen(true)
         if (detail?.start) {
-            globalThis.setTimeout(() => {
-                document.getElementById('pmdr_start')?.click()
-            }, 60)
+            void startPomodoroFocus(mins)
+        } else {
+            pomodoro(undefined, { on: true, mode: 'pomodoro', timeFor: { pomodoro: mins } })
+        }
+    })
+
+    document.getElementById('linkblocks')?.addEventListener('click', (event) => {
+        const anchor = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[href]')
+        if (anchor?.href) {
+            recordLinkFrecency(anchor.href)
         }
     })
 
@@ -129,6 +257,13 @@ function watchWidgetState(): void {
     })
 
     gridObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
+
+    const settings = document.getElementById('settings')
+    if (settings) {
+        new MutationObserver(() => {
+            syncSettingsInert()
+        }).observe(settings, { attributes: true, attributeFilter: ['class'] })
+    }
 
     // Quotes and the group bar clear the popup by its real box
     watchPopupLayout()
@@ -404,61 +539,69 @@ function onWidgetKeydown(event: KeyboardEvent): void {
         return
     }
 
-    if (isSearchHotkey(event)) {
-        const typingElsewhere = isTypingTarget(event.target) &&
-            event.target !== document.getElementById('addon-spotlight-input')
-        if (pomodoroOpen || typingElsewhere) {
-            return
-        }
-
-        event.preventDefault()
-        event.stopImmediatePropagation()
-
-        if (!event.repeat) {
-            setSearchOpen(!searchOpen)
-        }
-        return
-    }
-
-    if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        if (searchOpen || pomodoroOpen || isTypingTarget(event.target)) {
-            return
-        }
-
-        event.preventDefault()
-        event.stopImmediatePropagation()
-        setSearchOpen(true)
-        return
-    }
-
+    // Buffer rapid blind-typing while the lazy Spotlight chunk is still loading
     if (
-        event.altKey &&
-        event.shiftKey &&
+        searchOpen &&
+        !spotlightMod?.isSpotlightOpen() &&
         !event.ctrlKey &&
         !event.metaKey &&
-        event.code === 'KeyN'
+        !event.altKey
     ) {
-        const typingElsewhere = isTypingTarget(event.target) && !notesContainer?.contains(event.target as Node)
-        if (typingElsewhere || pomodoroOpen || event.repeat || notesContainer?.classList.contains('hidden')) {
+        if (event.key === 'Backspace') {
+            pendingSeed = pendingSeed.slice(0, -1)
+            event.preventDefault()
+            event.stopImmediatePropagation()
             return
         }
-
-        event.preventDefault()
-        setNotesOpen(!notesOpen)
+        if (event.key.length === 1) {
+            pendingSeed += event.key
+            event.preventDefault()
+            event.stopImmediatePropagation()
+            return
+        }
     }
+
+    const settingsEl = document.getElementById('settings')
+    const settingsOpen = !!settingsEl?.classList.contains('shown')
+    const targetInHiddenSettings = !settingsOpen && event.target instanceof Node && !!settingsEl?.contains(event.target)
+    const soundscapePanel = document.getElementById('addon-soundscape-panel')
+    const result = resolveLauncherKey({
+        key: event.key,
+        code: event.code,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: event.altKey,
+        shiftKey: event.shiftKey,
+        repeat: event.repeat,
+        isComposing: event.isComposing,
+        keyCode: event.keyCode,
+        typing: targetInHiddenSettings ? false : isTypingTarget(event.target),
+        typingSpotlight: event.target === document.getElementById('addon-spotlight-input'),
+        settingsOpen,
+        contextMenuOpen: !!document.querySelector('#contextmenu[open]') ||
+            document.body.classList.contains('addon-quick-add-open'),
+        soundscapeOpen: !!soundscapePanel && !soundscapePanel.hidden,
+        searchOpen,
+        pomodoroOpen,
+        notesOpen,
+    })
+
+    if (!result) {
+        return
+    }
+
+    event.preventDefault()
+    event.stopImmediatePropagation()
+
+    if (result.action === 'toggle') {
+        setSearchOpen(!searchOpen)
+        return
+    }
+    setSearchOpen(true, result.seed)
 }
 
 function isComposingEvent(event: KeyboardEvent): boolean {
     return event.isComposing || event.keyCode === 229
-}
-
-function isSearchHotkey(event: KeyboardEvent): boolean {
-    if (event.code !== 'KeyK' || event.shiftKey) {
-        return false
-    }
-    const ctrlOrMeta = (event.ctrlKey || event.metaKey) && !event.altKey
-    const altOnly = event.altKey && !event.ctrlKey && !event.metaKey
-    return ctrlOrMeta || altOnly
 }
 
 function loadSpotlight(): Promise<SpotlightModule> {
@@ -549,27 +692,37 @@ function hidePomodoroChrome(): void {
     pomodoroFadeTimer = globalThis.setTimeout(hide, pomodoroFadeMs())
 }
 
-function setSearchOpen(open: boolean): void {
+function setSearchOpen(open: boolean, seed = ''): void {
     searchOpen = open
     document.getElementById('addon-search-toggle')?.classList.toggle('is-active', open)
 
     if (open) {
         document.dispatchEvent(new Event('addon-overlay-open'))
         setNotesOpen(false)
+        if (spotlightMod) {
+            pendingSeed = ''
+            spotlightMod.openSpotlight(seed)
+            return
+        }
+        pendingSeed = seed
         void loadSpotlight().then((mod) => {
             if (searchOpen) {
-                mod.openSpotlight('')
+                const initial = pendingSeed
+                pendingSeed = ''
+                mod.openSpotlight(initial)
             }
         })
         return
     }
 
+    pendingSeed = ''
     document.body.classList.remove('addon-search-open')
     spotlightMod?.closeSpotlight()
 }
 
 document.addEventListener('addon-spotlight-closed', () => {
     searchOpen = false
+    pendingSeed = ''
     document.getElementById('addon-search-toggle')?.classList.remove('is-active')
 })
 

@@ -1,6 +1,7 @@
+import { readAddonConfig } from './addon-store.ts'
+
 type SoundscapeModule = typeof import('./soundscape.ts')
 
-const STORAGE_KEY = 'bonjourr-addon-soundscape'
 const BOOT_CLASS = 'addon-weather-boot'
 const BOOT_TIMEOUT_MS = 5000
 
@@ -14,27 +15,10 @@ interface SavedBootPrefs {
 }
 
 function readBootPrefs(): SavedBootPrefs {
-    try {
-        const raw = localStorage.getItem(STORAGE_KEY)
-        if (!raw) {
-            return { rainMode: 'off', pomodoroAutoAudio: false }
-        }
-        const parsed = JSON.parse(raw) as {
-            rainMode?: string
-            rain?: boolean
-            pomodoroAutoAudio?: boolean
-        }
-        const rainMode = parsed.rainMode === 'window' || parsed.rainMode === 'weather'
-            ? parsed.rainMode
-            : parsed.rain === true
-            ? 'window'
-            : 'off'
-        return {
-            rainMode,
-            pomodoroAutoAudio: parsed.pomodoroAutoAudio === true,
-        }
-    } catch {
-        return { rainMode: 'off', pomodoroAutoAudio: false }
+    const soundscape = readAddonConfig().soundscape
+    return {
+        rainMode: soundscape.rainMode,
+        pomodoroAutoAudio: soundscape.pomodoroAutoAudio,
     }
 }
 
@@ -74,7 +58,7 @@ function mountSoundscapeButton(): void {
     button.type = 'button'
     button.id = 'addon-soundscape-toggle'
     button.className = 'is-available'
-    button.title = '声场'
+    button.title = '声场面板'
     button.setAttribute('aria-label', '声场')
     button.setAttribute('aria-expanded', 'false')
     button.innerHTML =
@@ -118,6 +102,10 @@ document.addEventListener('addon-pomodoro-audio', (event: Event) => {
     const action = (event as CustomEvent<{ action?: 'start' | 'stop' }>).detail?.action
     if (action === 'start') {
         if (!readBootPrefs().pomodoroAutoAudio) {
+            return
+        }
+        if (loadedModule) {
+            loadedModule.handlePomodoroAudio('start')
             return
         }
         void loadSoundscape().then((mod) => mod.handlePomodoroAudio('start'))

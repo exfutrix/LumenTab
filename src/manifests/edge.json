@@ -27,5 +27,14 @@
         "topSites",
         "search",
         "tabs"
-    ]
+    ],
+    "commands": {
+        "open-spotlight-tab": {
+            "suggested_key": {
+                "default": "Alt+Q",
+                "mac": "Alt+Q"
+            },
+            "description": "Open a focused LumenTab tab with Spotlight"
+        }
+    }
 }

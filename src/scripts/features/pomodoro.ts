@@ -29,6 +29,7 @@ type PomodoroHistoryEntry = {
 }
 
 let currentPomodoroData: Pomodoro
+let pomodoroInitialized = false
 
 const pomodoroContainer = document.getElementById('pomodoro_container') as HTMLDivElement
 const pomodoroStart = document.getElementById('pmdr_start') as HTMLButtonElement
@@ -73,6 +74,10 @@ export function pomodoro(init?: Pomodoro, update?: PomodoroUpdate): void {
 }
 
 function initPomodoro(init: Pomodoro): void {
+    if (pomodoroInitialized) {
+        return
+    }
+    pomodoroInitialized = true
     currentPomodoroData = init
 
     togglePomodoroFocus(init.focus && init.on)
@@ -85,6 +90,43 @@ function initPomodoro(init: Pomodoro): void {
     handleUserInput()
 
     setPomodoroInfo(init.history)
+}
+
+export async function startPomodoroFocus(minutes = 25): Promise<void> {
+    const safeMinutes = Math.max(1, Math.min(180, Math.round(Number.isFinite(minutes) ? minutes : 25)))
+    const durationSec = safeMinutes * 60
+    const end = Date.now() + durationSec * 1000
+    const data = await storage.sync.get(['pomodoro'])
+    const next: Pomodoro = {
+        ...data.pomodoro,
+        on: true,
+        mode: 'pomodoro',
+        pause: 0,
+        end,
+        timeFor: {
+            ...data.pomodoro.timeFor,
+            pomodoro: durationSec,
+        },
+    }
+
+    if (!pomodoroInitialized) {
+        initPomodoro(next)
+    } else {
+        currentPomodoroData = next
+        handleToggle(true)
+        setModeButton('pomodoro')
+        setModeGlider('pomodoro', false)
+        resetTimeouts()
+        stopTimer()
+        startCountdown(end)
+        setPomodoroInfo(next.history)
+    }
+
+    await storage.sync.set({ pomodoro: next })
+    broadcast.postMessage({
+        type: 'start-pomodoro',
+        time: durationSec,
+    })
 }
 
 // events

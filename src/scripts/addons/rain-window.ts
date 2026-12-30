@@ -47,15 +47,80 @@ const HEAVY_CONDITIONS = new Set(['rain', 'thunderstorm'])
 const WINDOW_FADE_MS = 220
 const WALLPAPER_FADE_MS = 1250
 
-// Sharp on scaled displays, but never more pixels than a 1440p screen
-const MAX_SCALE = 1.5
-const MAX_PIXELS = 2560 * 1440
+// Sharp on scaled displays, with automatic downscaling under sustained frame drops
+export const MAX_SCALE_FULL = 1.5
+export const MAX_PIXELS_FULL = 2560 * 1440
+export const MAX_SCALE_LOW = 1.0
+export const MAX_PIXELS_LOW = 1920 * 1080
 
 // Fixed simulation steps, so the rain falls at the same speed on every refresh rate
 const STEP_SEC = 0.03
 const STEPS_PER_MS = 165 / 1000
 const MAX_STEPS_PER_FRAME = 6
-const MIN_FRAME_MS = 10
+
+// Power-saving frame rate caps: 50fps active, ~15fps while Spotlight/Notes/Settings are open
+export const ACTIVE_FRAME_MS = 20
+export const THROTTLED_FRAME_MS = 66
+
+export type RainQualityTier = 0 | 1 | 2
+
+export interface RainPerfState {
+    tier: RainQualityTier
+    samples: number[]
+    slowCount: number
+    lastDowngradeAt: number
+}
+
+const PERF_WINDOW = 30
+const PERF_SLOW_THRESHOLD = 18
+const PERF_COOLDOWN_MS = 4000
+const PERF_TAB_SPIKE_MS = 500
+const PERF_SLOW_FACTOR = 1.8
+
+export function createRainPerfState(startedAt = 0): RainPerfState {
+    return {
+        tier: 0,
+        samples: [],
+        slowCount: 0,
+        lastDowngradeAt: startedAt,
+    }
+}
+
+export function stepRainPerfState(
+    state: RainPerfState,
+    elapsedMs: number,
+    nowMs: number,
+    throttled: boolean,
+    frameBudgetMs = ACTIVE_FRAME_MS,
+): RainQualityTier | null {
+    if (throttled || state.tier >= 2 || !Number.isFinite(elapsedMs)) {
+        return null
+    }
+    if (elapsedMs > PERF_TAB_SPIKE_MS || elapsedMs <= 0) {
+        return null
+    }
+
+    const isSlow = elapsedMs > frameBudgetMs * PERF_SLOW_FACTOR ? 1 : 0
+    state.samples.push(isSlow)
+    state.slowCount += isSlow
+    if (state.samples.length > PERF_WINDOW) {
+        state.slowCount -= state.samples.shift() ?? 0
+    }
+
+    if (
+        state.samples.length >= PERF_WINDOW &&
+        state.slowCount >= PERF_SLOW_THRESHOLD &&
+        nowMs - state.lastDowngradeAt >= PERF_COOLDOWN_MS
+    ) {
+        state.tier = (state.tier + 1) as RainQualityTier
+        state.samples.length = 0
+        state.slowCount = 0
+        state.lastDowngradeAt = nowMs
+        return state.tier
+    }
+
+    return null
+}
 
 type RaindropCtor = new (options: RaindropFxOptions) => RaindropFX
 
@@ -80,6 +145,9 @@ let paintedBackground = ''
 let rafId = 0
 let lastFrame = 0
 let pendingSteps = 0
+let throttled = false
+let settingsObserved = false
+const perfState = createRainPerfState(0)
 
 export function mountRainScene(): void {
     if (mounted) {
@@ -162,6 +230,51 @@ function bindRainScene(): void {
         attributes: true,
         attributeFilter: ['style'],
     })
+
+    // Throttle WebGL2 frame rate while Spotlight, Notes, or Settings drawer covers the viewport
+    const bodyObserver = new MutationObserver(() => {
+        syncThrottleState()
+        observeSettingsDrawer()
+    })
+    bodyObserver.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['class'],
+    })
+    observeSettingsDrawer()
+    syncThrottleState()
+}
+
+function observeSettingsDrawer(): void {
+    if (settingsObserved) {
+        return
+    }
+    const settings = document.getElementById('settings')
+    if (!settings) {
+        return
+    }
+    settingsObserved = true
+    const observer = new MutationObserver(() => {
+        syncThrottleState()
+    })
+    observer.observe(settings, {
+        attributes: true,
+        attributeFilter: ['class'],
+    })
+}
+
+function isOverlayThrottled(): boolean {
+    return document.body.classList.contains('addon-search-open') ||
+        document.body.classList.contains('addon-notes-open') ||
+        !!document.getElementById('settings')?.classList.contains('shown')
+}
+
+function syncThrottleState(): void {
+    const next = isOverlayThrottled()
+    if (throttled && !next) {
+        // Avoid simulation step burst when leaving throttled mode
+        lastFrame = 0
+    }
+    throttled = next
 }
 
 function scheduleRefresh(): void {
@@ -250,13 +363,17 @@ async function syncRainScene(): Promise<void> {
 
     if (windowReady) {
         setRainActive(false)
-        publishStatus(mode === 'weather' ? '雨窗' : '')
+        if (perfState.tier === 1) {
+            publishStatus('已自动降画质以保持流畅')
+        } else {
+            publishStatus(mode === 'weather' ? '雨窗' : '')
+        }
         return
     }
 
     stopWindow()
     setRainActive(true, preset.fallbackIntensity)
-    publishStatus('当前壁纸无法折射，已用细雨')
+    publishStatus(perfState.tier >= 2 ? '检测到掉帧，已回退省电细雨' : '当前壁纸无法折射，已用细雨')
 }
 
 function shouldShowRain(): boolean {
@@ -432,9 +549,10 @@ function updateWindow(rain: RaindropFX, background: HTMLCanvasElement, size: Win
 }
 
 function applyPreset(rain: RaindropFX, preset: RainPreset, scale: number): void {
+    const densityFactor = perfState.tier >= 1 ? 0.7 : 1
     rain.options.spawnInterval = preset.spawnInterval
-    rain.options.spawnLimit = preset.spawnLimit
-    rain.options.dropletsPerSeconds = preset.dropletsPerSeconds
+    rain.options.spawnLimit = Math.max(80, Math.round(preset.spawnLimit * densityFactor))
+    rain.options.dropletsPerSeconds = Math.max(16, Math.round(preset.dropletsPerSeconds * densityFactor))
     rain.options.spawnSize = [preset.spawnSize[0] * scale, preset.spawnSize[1] * scale]
     rain.options.dropletSize = [10 * scale, 30 * scale]
     rain.options.trailDistance = [20 * scale, 30 * scale]
@@ -445,8 +563,10 @@ function applyPreset(rain: RaindropFX, preset: RainPreset, scale: number): void 
 function windowSize(): WindowSize {
     const viewWidth = Math.max(1, globalThis.innerWidth)
     const viewHeight = Math.max(1, globalThis.innerHeight)
-    const budget = Math.sqrt(MAX_PIXELS / (viewWidth * viewHeight))
-    const scale = Math.max(1, Math.min(globalThis.devicePixelRatio || 1, MAX_SCALE, budget))
+    const maxPixels = perfState.tier >= 1 ? MAX_PIXELS_LOW : MAX_PIXELS_FULL
+    const maxScale = perfState.tier >= 1 ? MAX_SCALE_LOW : MAX_SCALE_FULL
+    const budget = Math.sqrt(maxPixels / (viewWidth * viewHeight))
+    const scale = Math.max(1, Math.min(globalThis.devicePixelRatio || 1, maxScale, budget))
 
     return {
         width: Math.round(viewWidth * scale),
@@ -462,6 +582,10 @@ function startLoop(): void {
 
     lastFrame = 0
     pendingSteps = 0
+    perfState.samples.length = 0
+    perfState.slowCount = 0
+    perfState.lastDowngradeAt = performance.now()
+    syncThrottleState()
     rafId = requestAnimationFrame(renderFrame)
 }
 
@@ -483,12 +607,22 @@ function renderFrame(now: number): void {
         return
     }
 
+    const minFrameMs = throttled ? THROTTLED_FRAME_MS : ACTIVE_FRAME_MS
     const elapsed = now - lastFrame
-    if (elapsed < MIN_FRAME_MS) {
+    if (elapsed < minFrameMs) {
         return
     }
 
     lastFrame = now
+    const downgraded = stepRainPerfState(perfState, elapsed, now, throttled, ACTIVE_FRAME_MS)
+    if (downgraded === 1) {
+        publishStatus('已自动降画质以保持流畅')
+        scheduleRefresh()
+    } else if (downgraded === 2) {
+        dropWindow()
+        return
+    }
+
     pendingSteps = Math.min(MAX_STEPS_PER_FRAME, pendingSteps + elapsed * STEPS_PER_MS)
 
     const steps = Math.floor(pendingSteps)

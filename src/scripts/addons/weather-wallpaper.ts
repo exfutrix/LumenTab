@@ -1,6 +1,7 @@
 import { applyBackground, backgroundsInit, setBackgroundApplyHold } from '../features/backgrounds/index.ts'
 import { minutator, userDate } from '../shared/time.ts'
 import { storage } from '../storage.ts'
+import { readAddonConfig } from './addon-store.ts'
 
 import type { BackgroundImage } from '../../types/shared.ts'
 import type { LastWeather } from '../../types/local.ts'
@@ -406,12 +407,7 @@ async function preloadImage(url: string): Promise<boolean> {
 }
 
 function followsWeatherAtBoot(): boolean {
-    try {
-        const parsed = JSON.parse(localStorage.getItem('bonjourr-addon-soundscape') || '{}') as { rainMode?: string }
-        return parsed.rainMode === 'weather'
-    } catch {
-        return false
-    }
+    return readAddonConfig().soundscape.rainMode === 'weather'
 }
 
 // Runs before Bonjourr applies its own wallpaper, so it never shows up for a few frames

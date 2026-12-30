@@ -1,7 +1,8 @@
 if (globalThis.chrome) {
     if (chrome.storage) {
-        chrome.action.onClicked.addListener(createNewTab)
+        chrome.action.onClicked.addListener(() => createNewTab())
         chrome.runtime.onInstalled.addListener(handleInstalled)
+        chrome.commands?.onCommand?.addListener(handleCommand)
         chrome.runtime.setUninstallURL('https://bonjourr.fr/goodbye')
     }
 } else {
@@ -14,9 +15,15 @@ const API_URLS = ['unsplash.com', 'jsdelivr.net', 'api.bonjourr']
 
 // Web Extension
 
-function createNewTab() {
-    const url = chrome.runtime.getURL('index.html')
+function createNewTab(path = 'index.html') {
+    const url = chrome.runtime.getURL(path)
     chrome.tabs.create({ url })
+}
+
+function handleCommand(command) {
+    if (command === 'open-spotlight-tab') {
+        createNewTab('index.html?ready=1')
+    }
 }
 
 function handleInstalled(details) {

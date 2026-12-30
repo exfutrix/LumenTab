@@ -15,31 +15,24 @@ import {
     weatherRainDensity,
 } from './rain-window.ts'
 import { getWeatherWallpaperStatus, mountWeatherWallpaper, setWeatherWallpaperFollow } from './weather-wallpaper.ts'
+import { readAddonConfig, setSoundscapePrefs, type SoundscapePrefs } from './addon-store.ts'
+import { showAddonToast } from './addon-toast.ts'
+import {
+    createEmptyTracks,
+    DEFAULT_POMODORO_AUTO_AUDIO,
+    SOUNDSCAPE_PRESETS,
+    type SoundscapePreset,
+} from './soundscape-presets.ts'
 
-export interface SoundscapePreset {
-    id: string
-    label: string
-    tracks: Partial<Record<SoundId, number>>
+export { DEFAULT_POMODORO_AUTO_AUDIO, SOUNDSCAPE_PRESETS, type SoundscapePreset }
+
+export function sliderPercentToVolume(pct: number): number {
+    if (!Number.isFinite(pct) || pct <= 0) {
+        return 0
+    }
+    return Math.min(1, pct / 100)
 }
 
-export const SOUNDSCAPE_PRESETS: readonly SoundscapePreset[] = [
-    { id: 'rain-campfire', label: '雨夜营火', tracks: { 'light-rain': 0.45, campfire: 0.35 } },
-    { id: 'mountain-stream', label: '山间溪林', tracks: { jungle: 0.3, river: 0.4, droplets: 0.2 } },
-    { id: 'ocean-drizzle', label: '听海微雨', tracks: { waves: 0.45, 'rain-on-leaves': 0.3 } },
-    { id: 'morning-rain', label: '清晨细雨', tracks: { 'light-rain': 0.35, droplets: 0.25, jungle: 0.2 } },
-]
-
-export const DEFAULT_POMODORO_AUTO_AUDIO = false
-
-interface SoundscapePrefs {
-    rainMode: RainMode
-    rainDensity: RainDensity
-    tracks: Record<SoundId, number>
-    pomodoroAutoAudio: boolean
-    lastPresetId: string
-}
-
-const STORAGE_KEY = 'bonjourr-addon-soundscape'
 const SOUND_LIST: Array<{ id: SoundId; label: string }> = [
     { id: 'river', label: '河流' },
     { id: 'waves', label: '波浪' },
@@ -59,6 +52,7 @@ const prefs = readPrefs()
 let initialized = false
 let panelOpen = false
 let playing = false
+let audioStarting = false
 let autoStartedByPomodoro = false
 let audioSeq = 0
 let persistTimer: ReturnType<typeof setTimeout> | undefined
@@ -88,13 +82,43 @@ export function runSoundscapeCommand(type: string, value?: string): void {
         return
     }
     if (type === 'mute') {
-        if (playing) {
+        if (playing || audioStarting) {
             audioSeq++
             playing = false
+            audioStarting = false
             autoStartedByPomodoro = false
             pauseAll()
             syncChrome()
         }
+        return
+    }
+    if (type === 'toggle-mute') {
+        if (playing || audioStarting) {
+            audioSeq++
+            playing = false
+            audioStarting = false
+            autoStartedByPomodoro = false
+            pauseAll()
+            syncChrome()
+            showAddonToast('环境音已静音')
+            return
+        }
+        if (!hasConfiguredTracks()) {
+            const preset = SOUNDSCAPE_PRESETS.find((item) => item.id === prefs.lastPresetId) ?? SOUNDSCAPE_PRESETS[0]
+            applyPresetToTracks(preset)
+            persistPrefs()
+        }
+        const seq = ++audioSeq
+        audioStarting = true
+        void syncActiveTracks(prefs.tracks).then((ok) => {
+            if (seq !== audioSeq) {
+                return
+            }
+            audioStarting = false
+            playing = ok
+            syncChrome()
+            showAddonToast(ok ? '已恢复环境音' : '暂无可播放的环境音')
+        })
         return
     }
     if (type === 'preset' && value) {
@@ -115,7 +139,7 @@ export function runSoundscapeCommand(type: string, value?: string): void {
 export function handlePomodoroAudio(action: 'start' | 'stop'): void {
     initSoundscape()
     if (action === 'start') {
-        if (!prefs.pomodoroAutoAudio || playing) {
+        if (!prefs.pomodoroAutoAudio || playing || audioStarting) {
             return
         }
         if (!hasConfiguredTracks()) {
@@ -124,10 +148,12 @@ export function handlePomodoroAudio(action: 'start' | 'stop'): void {
             persistPrefs()
         }
         const seq = ++audioSeq
+        audioStarting = true
         void syncActiveTracks(prefs.tracks).then((ok) => {
             if (seq !== audioSeq) {
                 return
             }
+            audioStarting = false
             playing = ok
             autoStartedByPomodoro = ok
             syncChrome()
@@ -135,10 +161,11 @@ export function handlePomodoroAudio(action: 'start' | 'stop'): void {
         return
     }
 
-    if (autoStartedByPomodoro && playing) {
+    if (autoStartedByPomodoro && (playing || audioStarting)) {
         autoStartedByPomodoro = false
         audioSeq++
         playing = false
+        audioStarting = false
         pauseAll()
         syncChrome()
     }
@@ -152,7 +179,7 @@ function mountSoundscape(): void {
         button.type = 'button'
         button.id = 'addon-soundscape-toggle'
         button.className = 'is-available'
-        button.title = '声场'
+        button.title = '声场面板'
         button.setAttribute('aria-label', '声场')
         button.setAttribute('aria-expanded', 'false')
         button.innerHTML =
@@ -404,7 +431,7 @@ async function onSliderInput(input: HTMLInputElement): Promise<void> {
 
     autoStartedByPomodoro = false
     const pct = Math.max(0, Math.min(100, Number(input.value)))
-    const volume = pct <= 0 ? 0 : Math.max(0.05, pct / 100)
+    const volume = sliderPercentToVolume(pct)
     prefs.tracks[id] = volume
     persistPrefsSoon()
     updateRowLabel(input, pct)
@@ -427,7 +454,7 @@ async function onSliderInput(input: HTMLInputElement): Promise<void> {
 }
 
 function applyPresetToTracks(preset: SoundscapePreset): void {
-    const next = emptyTracks()
+    const next = createEmptyTracks()
     for (const sound of SOUND_LIST) {
         next[sound.id] = preset.tracks[sound.id] ?? 0
     }
@@ -594,60 +621,7 @@ function hasConfiguredTracks(): boolean {
 }
 
 function readPrefs(): SoundscapePrefs {
-    const fallback: SoundscapePrefs = {
-        rainMode: 'off',
-        rainDensity: 'light',
-        tracks: emptyTracks(),
-        pomodoroAutoAudio: DEFAULT_POMODORO_AUTO_AUDIO,
-        lastPresetId: SOUNDSCAPE_PRESETS[0].id,
-    }
-
-    try {
-        const raw = localStorage.getItem(STORAGE_KEY)
-        if (!raw) {
-            return fallback
-        }
-
-        const parsed = JSON.parse(raw) as Partial<SoundscapePrefs> & { rain?: boolean }
-        const tracks = emptyTracks()
-
-        for (const sound of SOUND_LIST) {
-            const value = parsed.tracks?.[sound.id]
-            tracks[sound.id] = typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0
-        }
-
-        const rainMode = parsed.rainMode === 'window' || parsed.rainMode === 'weather'
-            ? parsed.rainMode
-            : parsed.rain === true
-            ? 'window'
-            : 'off'
-
-        const validPreset = SOUNDSCAPE_PRESETS.some((item) => item.id === parsed.lastPresetId)
-            ? (parsed.lastPresetId as string)
-            : SOUNDSCAPE_PRESETS[0].id
-
-        return {
-            rainMode,
-            rainDensity: parsed.rainDensity === 'heavy' ? 'heavy' : 'light',
-            tracks,
-            pomodoroAutoAudio: parsed.pomodoroAutoAudio === true,
-            lastPresetId: validPreset,
-        }
-    } catch {
-        return fallback
-    }
-}
-
-function emptyTracks(): Record<SoundId, number> {
-    return {
-        river: 0,
-        waves: 0,
-        campfire: 0,
-        droplets: 0,
-        jungle: 0,
-        'light-rain': 0,
-        'rain-on-leaves': 0,
-    }
+    return readAddonConfig().soundscape
 }
 
 function persistPrefsSoon(): void {
@@ -658,11 +632,7 @@ function persistPrefsSoon(): void {
 }
 
 function persistPrefs(): void {
-    try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs))
-    } catch {
-        // Storage can be unavailable in restricted contexts.
-    }
+    setSoundscapePrefs(prefs)
 }
 
 function clamp(value: number, min: number, max: number): number {

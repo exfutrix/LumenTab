@@ -1,9 +1,45 @@
 import { assertEquals } from '@std/assert'
 import '../init.ts'
-import { evaluateSafeMath } from '../../src/scripts/addons/spotlight.ts'
+import {
+    evaluateSafeMath,
+    matchDirectCommands,
+    matchLinkWithAliases,
+    matchPresetCommands,
+    matchSiteSearchFromLinks,
+    resolveFallbackSearch,
+    resolveSiteSearchTemplate,
+} from '../../src/scripts/addons/spotlight.ts'
+import { scoreUrlMatch } from '../../src/scripts/addons/site-match.ts'
+import { parseBulkLinks, parseSingleLinkLine } from '../../src/scripts/addons/quick-add.ts'
+import type { LinkElem } from '../../src/types/shared.ts'
 import { matchesWithPinyin } from '../../src/scripts/addons/pinyin.ts'
-import { buildMetaFromRgb } from '../../src/scripts/addons/oklch-guard.ts'
-import { DEFAULT_POMODORO_AUTO_AUDIO, SOUNDSCAPE_PRESETS } from '../../src/scripts/addons/soundscape.ts'
+import { buildMetaFromRgb, recomputeOklchForBrightness, rgbToOklch } from '../../src/scripts/addons/oklch-guard.ts'
+import {
+    DEFAULT_POMODORO_AUTO_AUDIO,
+    sliderPercentToVolume,
+    SOUNDSCAPE_PRESETS,
+} from '../../src/scripts/addons/soundscape.ts'
+import { createWheelGateState, stepGroupWheel } from '../../src/scripts/addons/group-switch.ts'
+import {
+    ACTIVE_FRAME_MS,
+    createRainPerfState,
+    stepRainPerfState,
+    THROTTLED_FRAME_MS,
+} from '../../src/scripts/addons/rain-window.ts'
+import {
+    ADDON_CONFIG_KEY,
+    computeFrecencyBoost,
+    importAddonConfig,
+    LEGACY_GROUP_COLLAPSE_KEY,
+    LEGACY_OKLCH_KEY,
+    LEGACY_SOUNDSCAPE_KEY,
+    readAddonConfig,
+    recordLinkFrecency,
+    resetAddonConfig,
+} from '../../src/scripts/addons/addon-store.ts'
+import { SYNC_DEFAULT } from '../../src/scripts/defaults.ts'
+import { stringify } from '../../src/scripts/utils/stringify.ts'
+import { resolveLauncherKey, shouldFocusCleanPage } from '../../src/scripts/addons/widgets-overlay.ts'
 
 Deno.test('Spotlight safe math evaluator computes expressions without eval', () => {
     assertEquals(evaluateSafeMath('128*64'), '8192')
@@ -44,5 +80,338 @@ Deno.test('Soundscape presets ship 4 scenes and default pomodoro auto-audio off'
         const values = Object.values(preset.tracks)
         assertEquals(values.length >= 2, true)
         assertEquals(values.every((v) => typeof v === 'number' && v > 0 && v <= 1), true)
+    }
+})
+
+Deno.test('Soundscape slider preserves 1%-4% low volume precision without 0.05 floor', () => {
+    assertEquals(sliderPercentToVolume(0), 0)
+    assertEquals(sliderPercentToVolume(1), 0.01)
+    assertEquals(sliderPercentToVolume(2), 0.02)
+    assertEquals(sliderPercentToVolume(4), 0.04)
+    assertEquals(sliderPercentToVolume(50), 0.5)
+    assertEquals(sliderPercentToVolume(120), 1)
+})
+
+Deno.test('True sRGB -> OKLab -> OKLCH conversion and --brightness recomputation work accurately', () => {
+    const red = rgbToOklch(255, 0, 0)
+    const green = rgbToOklch(0, 255, 0)
+    const blue = rgbToOklch(0, 0, 255)
+    assertEquals(red.H > 20 && red.H < 36, true)
+    assertEquals(green.H > 135 && green.H < 150, true)
+    assertEquals(blue.H > 258 && blue.H < 270, true)
+
+    const brightRaw = buildMetaFromRgb(255, 255, 255, 0.95, 1)
+    assertEquals(brightRaw.rawClockZoneLuma, 0.95)
+    assertEquals(brightRaw.scrimAlpha > 0.18, true)
+
+    // Lowering --brightness recomputes directly from cached raw luminance with zero resampling
+    const dimmed = recomputeOklchForBrightness(brightRaw, 0.6)
+    assertEquals(dimmed.clockZoneLuma, 0.57)
+    assertEquals(dimmed.scrimAlpha, 0)
+    assertEquals(dimmed.rawClockZoneLuma, 0.95)
+
+    // Raising --brightness back restores the guard scrim
+    const restored = recomputeOklchForBrightness(dimmed, 1.0)
+    assertEquals(restored.clockZoneLuma, 0.95)
+    assertEquals(restored.scrimAlpha > 0.18, true)
+})
+
+Deno.test('Spotlight fallback search respects configured engine, custom template, and missing search permission', () => {
+    const bing = resolveFallbackSearch('deno', { engine: 'bing' }, false)
+    assertEquals(bing.url, 'https://www.bing.com/search?q=deno')
+    assertEquals(bing.title.includes('Bing'), true)
+
+    const custom = resolveFallbackSearch('oklch', {
+        engine: 'custom',
+        request: 'https://kagi.com/search?q=%s',
+    }, false)
+    assertEquals(custom.url, 'https://kagi.com/search?q=oklch')
+    assertEquals(custom.title.includes('kagi.com'), true)
+
+    const badCustom = resolveFallbackSearch('oklch', { engine: 'custom', request: 'invalid' }, false)
+    assertEquals(badCustom.url, 'https://www.google.com/search?q=oklch')
+
+    const defNoPerm = resolveFallbackSearch('lum', { engine: 'default' }, false)
+    assertEquals(defNoPerm.useBrowserSearch, undefined)
+    assertEquals(defNoPerm.url, 'https://www.google.com/search?q=lum')
+
+    const defWithPerm = resolveFallbackSearch('lum', { engine: 'default' }, true)
+    assertEquals(defWithPerm.useBrowserSearch, true)
+})
+
+Deno.test('Quick links site-search matches saved links with pinyin and respects frecency', () => {
+    assertEquals(resolveSiteSearchTemplate('https://www.bilibili.com'), 'https://search.bilibili.com/all?keyword=%s')
+    assertEquals(
+        resolveSiteSearchTemplate('https://zh.wikipedia.org/wiki/Main_Page'),
+        'https://zh.wikipedia.org/w/index.php?search=%s',
+    )
+    assertEquals(resolveSiteSearchTemplate('https://example.com'), null)
+
+    const links: LinkElem[] = [
+        { _id: 'l1', order: 0, title: '哔哩哔哩', url: 'https://www.bilibili.com' },
+        { _id: 'l2', order: 1, title: 'GitHub', url: 'https://github.com' },
+        { _id: 'l3', order: 2, title: '知乎', url: 'https://www.zhihu.com' },
+        { _id: 'l4', order: 3, title: '个人博客', url: 'https://example.com' },
+    ]
+
+    const bHit = matchSiteSearchFromLinks('bz 黑神话', links)
+    assertEquals(bHit.length, 1)
+    assertEquals(bHit[0]?.label, '哔哩哔哩')
+    assertEquals(
+        bHit[0]?.targetUrl,
+        `https://search.bilibili.com/all?keyword=${encodeURIComponent('黑神话')}`,
+    )
+
+    const ghHit = matchSiteSearchFromLinks('gh lumentab', links)
+    assertEquals(ghHit[0]?.targetUrl, 'https://github.com/search?q=lumentab')
+
+    const zhHit = matchSiteSearchFromLinks('zhihu 咖啡', links)
+    assertEquals(zhHit[0]?.label, '知乎')
+
+    // Single token without keyword or non-searchable domain does not trigger site-search
+    assertEquals(matchSiteSearchFromLinks('gh', links).length, 0)
+    assertEquals(matchSiteSearchFromLinks('blog rust', links).length, 0)
+
+    // English-titled links still match Chinese/common domain aliases (bz / b站 / blbl / yt / 油管)
+    const englishLinks: LinkElem[] = [
+        { _id: 'e1', order: 0, title: 'Bilibili', url: 'https://www.bilibili.com' },
+        { _id: 'e2', order: 1, title: 'YouTube', url: 'https://www.youtube.com' },
+    ]
+    assertEquals(matchLinkWithAliases(englishLinks[0], 'bz').matched, true)
+    assertEquals(matchLinkWithAliases(englishLinks[0], 'b站').matched, true)
+    assertEquals(matchLinkWithAliases(englishLinks[0], 'blbl').matched, true)
+    assertEquals(matchSiteSearchFromLinks('bz 黑神话', englishLinks)[0]?.label, 'Bilibili')
+    assertEquals(matchLinkWithAliases(englishLinks[1], 'yt').matched, true)
+    assertEquals(matchLinkWithAliases(englishLinks[1], '油管').matched, true)
+
+    // Ranking conflict: exact alias 'bz' (Bilibili) beats mid-hostname collision (dbzdk.com)
+    const biliScore = scoreUrlMatch('Bilibili', 'https://www.bilibili.com', 'bz').score
+    const dbzdkScore = scoreUrlMatch('电报值得看 — 聚合优质Telegram频道', 'https://dbzdk.com/', 'bz').score
+    assertEquals(biliScore - dbzdkScore > 300, true)
+
+    // Bookmarks feed site-search even when homepage quick links are empty
+    const bookmarkOnlyHit = matchSiteSearchFromLinks('bz 黑神话', [
+        { id: 'tp-bm-1', title: 'Bilibili', url: 'https://www.bilibili.com', isQuickLink: false },
+    ])
+    assertEquals(bookmarkOnlyHit[0]?.label, 'Bilibili')
+
+    // Built-in site-search fallback works with 0 quick links and 0 bookmarks
+    assertEquals(
+        matchSiteSearchFromLinks('bz 黑神话', [])[0]?.targetUrl,
+        `https://search.bilibili.com/all?keyword=${encodeURIComponent('黑神话')}`,
+    )
+    assertEquals(matchSiteSearchFromLinks('gh lumentab', [])[0]?.targetUrl, 'https://github.com/search?q=lumentab')
+    assertEquals(matchSiteSearchFromLinks('hello world', []).length, 0)
+
+    // Direct commands work without '>' while short link aliases stay noise-free
+    assertEquals(matchDirectCommands('focus').length > 0, true)
+    assertEquals(matchDirectCommands('focus 45')[0]?.title.includes('45'), true)
+    assertEquals(matchDirectCommands('mute').length > 0, true)
+    assertEquals(matchDirectCommands('静音').length > 0, true)
+    assertEquals(matchDirectCommands('preset').length, SOUNDSCAPE_PRESETS.length)
+    assertEquals(matchDirectCommands('bz').length, 0)
+    assertEquals(matchDirectCommands('gh').length, 0)
+    assertEquals(matchDirectCommands('a').length, 0)
+
+    // Preset command matching stays intact
+    const allPresets = matchPresetCommands('> preset')
+    assertEquals(allPresets.length, SOUNDSCAPE_PRESETS.length)
+    const byPinyin = matchPresetCommands('> preset yy')
+    assertEquals(byPinyin.some((p) => p.preset.id === 'rain-campfire'), true)
+    const byId = matchPresetCommands('> preset ocean')
+    assertEquals(byId[0]?.preset.id, 'ocean-drizzle')
+})
+
+Deno.test('Quick add link parser handles single URLs, titles, Markdown, bulk text, and dedup', () => {
+    assertEquals(parseSingleLinkLine('github.com'), { title: 'GitHub', url: 'https://github.com/' })
+    assertEquals(parseSingleLinkLine('哔哩哔哩 https://www.bilibili.com'), {
+        title: '哔哩哔哩',
+        url: 'https://www.bilibili.com/',
+    })
+    assertEquals(parseSingleLinkLine('https://deno.com Deno'), { title: 'Deno', url: 'https://deno.com/' })
+    assertEquals(parseSingleLinkLine('MDN | https://developer.mozilla.org/zh-CN/'), {
+        title: 'MDN',
+        url: 'https://developer.mozilla.org/zh-CN/',
+    })
+    assertEquals(parseSingleLinkLine('[知乎](https://www.zhihu.com)'), {
+        title: '知乎',
+        url: 'https://www.zhihu.com/',
+    })
+    assertEquals(parseSingleLinkLine('not a url'), null)
+
+    const bulk = parseBulkLinks([
+        'github.com',
+        'https://github.com/',
+        'MDN | https://developer.mozilla.org/zh-CN/',
+        'invalid line',
+        '[知乎](https://www.zhihu.com)',
+    ].join('\n'))
+    assertEquals(bulk.length, 3)
+    assertEquals(bulk.map((item) => item.title), ['GitHub', 'MDN', '知乎'])
+})
+
+Deno.test('Group wheel gate enforces 48px threshold, direction reset, and 260ms cooldown', () => {
+    const state = createWheelGateState()
+    assertEquals(stepGroupWheel(state, 12, 0, 100), 0)
+    assertEquals(stepGroupWheel(state, 20, 0, 140), 0)
+    // Direction reversal resets accumulation
+    assertEquals(stepGroupWheel(state, -15, 0, 160), 0)
+    assertEquals(stepGroupWheel(state, -35, 0, 180), -1)
+    // Cooldown suppresses trackpad inertia tail frames
+    assertEquals(stepGroupWheel(state, -100, 0, 260), 0)
+    assertEquals(stepGroupWheel(state, -100, 0, 400), 0)
+    // After 260ms cooldown (180 + 260 = 440), next swipe triggers cleanly
+    assertEquals(stepGroupWheel(state, 60, 0, 450), 1)
+    // deltaMode=1 (lines) scales by 16px
+    assertEquals(stepGroupWheel(state, 3, 1, 900), 1)
+})
+
+Deno.test('Rain performance tracker caps framerates and steps down only under sustained drops', () => {
+    assertEquals(ACTIVE_FRAME_MS, 20)
+    assertEquals(THROTTLED_FRAME_MS, 66)
+
+    const state = createRainPerfState(0)
+    // Throttled overlay frames never trigger downgrade
+    for (let i = 1; i <= 40; i++) {
+        assertEquals(stepRainPerfState(state, 90, i * 100, true), null)
+    }
+    assertEquals(state.tier, 0)
+
+    // Tab-switch spikes (>500ms) are ignored
+    for (let i = 1; i <= 30; i++) {
+        assertEquals(stepRainPerfState(state, 900, 5000 + i * 100, false), null)
+    }
+    assertEquals(state.tier, 0)
+
+    // Sustained slow frames trigger Tier 0 -> Tier 1 after cooldown
+    let lastUpgrade: number | null = null
+    for (let i = 1; i <= 30; i++) {
+        lastUpgrade = stepRainPerfState(state, 48, 5000 + i * 150, false)
+    }
+    assertEquals(lastUpgrade, 1)
+    assertEquals(state.tier, 1)
+
+    // Second sustained wave triggers Tier 1 -> Tier 2 (2D rain fallback)
+    for (let i = 1; i <= 30; i++) {
+        lastUpgrade = stepRainPerfState(state, 48, 15000 + i * 150, false)
+    }
+    assertEquals(lastUpgrade, 2)
+    assertEquals(state.tier, 2)
+})
+
+Deno.test('Addon store migrates legacy keys, tracks frecency decay, and survives stringify round-trip', () => {
+    resetAddonConfig()
+    localStorage.setItem(LEGACY_GROUP_COLLAPSE_KEY, '1')
+    localStorage.setItem(
+        LEGACY_SOUNDSCAPE_KEY,
+        JSON.stringify({ rainMode: 'window', rainDensity: 'heavy', tracks: { 'light-rain': 0.3 } }),
+    )
+    localStorage.setItem(
+        LEGACY_OKLCH_KEY,
+        JSON.stringify({ hue: 210, chroma: 0.08, avgLuma: 0.72, clockZoneLuma: 0.8 }),
+    )
+
+    const migrated = readAddonConfig()
+    assertEquals(migrated.groupSwitch.collapsed, true)
+    assertEquals(migrated.soundscape.rainMode, 'window')
+    assertEquals(migrated.soundscape.rainDensity, 'heavy')
+    assertEquals(migrated.soundscape.tracks['light-rain'], 0.3)
+    assertEquals(migrated.oklch?.hue, 210)
+    assertEquals(localStorage.getItem(ADDON_CONFIG_KEY) !== null, true)
+    assertEquals(localStorage.getItem(LEGACY_GROUP_COLLAPSE_KEY), null)
+    assertEquals(localStorage.getItem(LEGACY_SOUNDSCAPE_KEY), null)
+    assertEquals(localStorage.getItem(LEGACY_OKLCH_KEY), null)
+
+    const now = Date.now()
+    recordLinkFrecency('https://github.com/exfutrix/LumenTab', now)
+    recordLinkFrecency('https://github.com/exfutrix/LumenTab', now)
+    recordLinkFrecency('https://example.com/old', now - 28 * 24 * 60 * 60 * 1000)
+
+    const cfg = readAddonConfig()
+    const recentBoost = computeFrecencyBoost(cfg.spotlight.frecency['https://github.com/exfutrix/LumenTab'], now)
+    const oldBoost = computeFrecencyBoost(cfg.spotlight.frecency['https://example.com/old'], now)
+    assertEquals(recentBoost > oldBoost, true)
+    assertEquals(recentBoost <= 220, true)
+
+    // Verify settings stringify preserves lumentabAddons including dynamic URL keys in frecency
+    const exportedJson = stringify({ ...SYNC_DEFAULT, lumentabAddons: cfg })
+    const reparsed = JSON.parse(exportedJson) as { lumentabAddons?: unknown }
+    resetAddonConfig()
+    assertEquals(importAddonConfig(reparsed.lumentabAddons), true)
+    const restored = readAddonConfig()
+    assertEquals(restored.groupSwitch.collapsed, true)
+    assertEquals(restored.soundscape.rainMode, 'window')
+    assertEquals(restored.spotlight.frecency['https://github.com/exfutrix/LumenTab']?.count, 2)
+    resetAddonConfig()
+})
+
+Deno.test('Type-anywhere launcher opens Spotlight on printable keys and respects guards', () => {
+    const base = {
+        key: '',
+        code: '',
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+        repeat: false,
+        isComposing: false,
+        keyCode: 0,
+        typing: false,
+        typingSpotlight: false,
+        settingsOpen: false,
+        contextMenuOpen: false,
+        soundscapeOpen: false,
+        searchOpen: false,
+        pomodoroOpen: false,
+        notesOpen: false,
+    }
+
+    // Direct blind-typing opens Spotlight seeded with the first character
+    assertEquals(resolveLauncherKey({ ...base, key: 'b', code: 'KeyB' }), { action: 'open', seed: 'b' })
+    assertEquals(resolveLauncherKey({ ...base, key: 'G', code: 'KeyG', shiftKey: true }), { action: 'open', seed: 'G' })
+    assertEquals(resolveLauncherKey({ ...base, key: '1', code: 'Digit1' }), { action: 'open', seed: '1' })
+    assertEquals(resolveLauncherKey({ ...base, key: '>', code: 'Period', shiftKey: true }), {
+        action: 'open',
+        seed: '>',
+    })
+    assertEquals(resolveLauncherKey({ ...base, key: '/', code: 'Slash' }), { action: 'open', seed: '' })
+    assertEquals(resolveLauncherKey({ ...base, key: 'Tab', code: 'Tab' }), { action: 'open', seed: '' })
+    assertEquals(resolveLauncherKey({ ...base, key: 'Tab', code: 'Tab', shiftKey: true }), null)
+    assertEquals(resolveLauncherKey({ ...base, key: 'k', code: 'KeyK', ctrlKey: true }), { action: 'toggle' })
+
+    // Space and modifier shortcuts do not hijack the page
+    assertEquals(resolveLauncherKey({ ...base, key: ' ', code: 'Space' }), null)
+    assertEquals(resolveLauncherKey({ ...base, key: 'c', code: 'KeyC', ctrlKey: true }), null)
+    assertEquals(resolveLauncherKey({ ...base, key: 'f', code: 'KeyF', ctrlKey: true }), null)
+    assertEquals(resolveLauncherKey({ ...base, key: 'n', code: 'KeyN', altKey: true }), null)
+    assertEquals(resolveLauncherKey({ ...base, key: 'r', code: 'KeyR', metaKey: true }), null)
+
+    // IME, repeat, typing, and open panels block type-anywhere capture
+    assertEquals(resolveLauncherKey({ ...base, key: 'b', code: 'KeyB', isComposing: true }), null)
+    assertEquals(resolveLauncherKey({ ...base, key: 'b', code: 'KeyB', keyCode: 229 }), null)
+    assertEquals(resolveLauncherKey({ ...base, key: 'b', code: 'KeyB', repeat: true }), null)
+    assertEquals(resolveLauncherKey({ ...base, key: 'b', code: 'KeyB', typing: true }), null)
+    assertEquals(resolveLauncherKey({ ...base, key: 'b', code: 'KeyB', settingsOpen: true }), null)
+    assertEquals(resolveLauncherKey({ ...base, key: 'b', code: 'KeyB', soundscapeOpen: true }), null)
+    assertEquals(resolveLauncherKey({ ...base, key: 'b', code: 'KeyB', searchOpen: true }), null)
+    assertEquals(resolveLauncherKey({ ...base, key: 'b', code: 'KeyB', pomodoroOpen: true }), null)
+    assertEquals(resolveLauncherKey({ ...base, key: 'b', code: 'KeyB', notesOpen: true }), null)
+})
+
+Deno.test('Clean-focus query flag and manifest commands preserve minimal permissions', async () => {
+    assertEquals(shouldFocusCleanPage('?ready=1'), true)
+    assertEquals(shouldFocusCleanPage('?foo=bar&ready=1'), true)
+    assertEquals(shouldFocusCleanPage(''), false)
+    assertEquals(shouldFocusCleanPage('?ready=0'), false)
+    assertEquals(shouldFocusCleanPage('?spotlight=1'), false)
+
+    for (const file of ['chrome.json', 'edge.json', 'firefox.json']) {
+        const text = await Deno.readTextFile(new URL(`../../src/manifests/${file}`, import.meta.url))
+        const manifest = JSON.parse(text) as {
+            permissions?: string[]
+            commands?: Record<string, { suggested_key?: { default?: string } }>
+        }
+        assertEquals(manifest.permissions, ['storage'])
+        assertEquals(manifest.commands?.['open-spotlight-tab']?.suggested_key?.default, 'Alt+Q')
     }
 })

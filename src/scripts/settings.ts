@@ -34,6 +34,7 @@ import { debounce } from './utils/debounce.ts'
 import { langList } from './langs.ts'
 import { storage } from './storage.ts'
 import { parse } from './utils/parse.ts'
+import { type AddonConfig, getExportableAddonConfig, importAddonConfig } from './addons/addon-store.ts'
 
 import type { Langs } from '../types/shared.ts'
 import type { Sync } from '../types/sync.ts'
@@ -1457,6 +1458,13 @@ function copySettings(): void {
     }
 }
 
+function withExportableAddons(data: Sync): Sync & { lumentabAddons: AddonConfig } {
+    return {
+        ...data,
+        lumentabAddons: getExportableAddonConfig(),
+    }
+}
+
 async function saveImportFile(): Promise<void> {
     const a = document.getElementById('file-download')
 
@@ -1470,13 +1478,13 @@ async function saveImportFile(): Promise<void> {
     const yyyymmdd = date.toISOString().slice(0, 10)
     const hhmmss = `${zero(date.getHours())}_${zero(date.getMinutes())}_${zero(date.getSeconds())}`
 
-    const bytes = new TextEncoder().encode(stringify(data))
+    const bytes = new TextEncoder().encode(stringify(withExportableAddons(data)))
     const blob = new Blob([bytes], { type: 'application/json;charset=utf-8' })
     const href = URL.createObjectURL(blob)
 
     a.setAttribute('href', href)
     a.setAttribute('tabindex', '-1')
-    a.setAttribute('download', `bonjourr-${data?.about?.version} ${yyyymmdd} ${hhmmss}.json`)
+    a.setAttribute('download', `lumentab-${data?.about?.version} ${yyyymmdd} ${hhmmss}.json`)
     a.click()
 }
 
@@ -1514,8 +1522,11 @@ function loadImportFile(target: HTMLInputElement): void {
 
         const importData = decodeExportFile(reader.result)
 
-        // data has at least one valid key from default sync storage => import
-        if (Object.keys(SYNC_DEFAULT).filter((key) => key in importData).length > 0) {
+        // data has at least one valid key from default sync storage or addon config => import
+        if (
+            'lumentabAddons' in importData ||
+            Object.keys(SYNC_DEFAULT).filter((key) => key in importData).length > 0
+        ) {
             importSettings(importData as Sync)
         }
     }
@@ -1524,30 +1535,45 @@ function loadImportFile(target: HTMLInputElement): void {
 
 async function importSettings(imported: Partial<Sync>): Promise<void> {
     try {
+        const sanitizedImport: Partial<Sync> = { ...imported }
+        let importedAddons = false
+        if ('lumentabAddons' in sanitizedImport) {
+            importedAddons = importAddonConfig(sanitizedImport.lumentabAddons)
+            delete sanitizedImport.lumentabAddons
+        }
+
+        const hasSyncKeys = Object.keys(sanitizedImport).length > 0
+        if (!hasSyncKeys) {
+            if (importedAddons) {
+                fadeOut()
+            }
+            return
+        }
+
         let data = await storage.sync.get()
 
         // #308 - verify font subset before importing
-        if (imported?.font?.system === false) {
-            const family = imported?.font?.family
-            const lang = imported?.lang
+        if (sanitizedImport?.font?.system === false) {
+            const family = sanitizedImport?.font?.family
+            const lang = sanitizedImport?.lang
             const correctSubset = await fontIsAvailableInSubset(lang, family)
 
             if (correctSubset === false) {
-                imported.font.family = ''
+                sanitizedImport.font.family = ''
             }
         }
 
-        if (imported?.searchbar?.on) {
+        if (sanitizedImport?.searchbar?.on) {
             getPermissions('search')
         }
 
-        data = filterData('import', data, imported)
+        data = filterData('import', data, sanitizedImport)
 
         storage.sync.clear()
         storage.sync.set(data)
 
-        if (imported?.backgrounds?.type === 'urls') {
-            const urls = parseUrlList(imported.backgrounds.urls ?? '')
+        if (sanitizedImport?.backgrounds?.type === 'urls') {
+            const urls = parseUrlList(sanitizedImport.backgrounds.urls ?? '')
 
             if (urls.length > 0) {
                 storage.local.set({ backgroundUrls: buildBackgroundUrls(urls) })
@@ -1581,7 +1607,7 @@ export function updateSettingsJson(data?: Sync): void {
         const pre = paramId('settings-data')
 
         if (pre && data.about) {
-            const orderedJson = stringify(data)
+            const orderedJson = stringify(withExportableAddons(data))
             data.about.browser = PLATFORM
             pre.value = orderedJson
         }
@@ -1592,10 +1618,18 @@ function updateSettingsEvent(): void {
     // On settings changes, update export code
     // beforeunload stuff because of this issue: https://github.com/victrme/Bonjourr/issues/194
     const storageUpdate = () => updateSettingsJson()
-    const removeListener = () => chrome.storage.onChanged.removeListener(storageUpdate)
+    const removeListener = () => {
+        chrome.storage.onChanged.removeListener(storageUpdate)
+        document.removeEventListener('addon-config-changed', storageUpdate)
+    }
+
+    document.addEventListener('addon-config-changed', storageUpdate)
 
     if (PLATFORM === 'online') {
         globalThis.addEventListener('storage', storageUpdate)
+        globalThis.addEventListener('beforeunload', () => {
+            document.removeEventListener('addon-config-changed', storageUpdate)
+        }, { once: true })
     } else {
         chrome.storage.onChanged.addListener(storageUpdate)
         globalThis.addEventListener('beforeunload', removeListener, { once: true })
@@ -1605,10 +1639,11 @@ function updateSettingsEvent(): void {
 async function toggleSettingsChangesButtons(action: string): Promise<void> {
     const textarea = paramId('settings-data')
     const data = await storage.sync.get()
+    const exportSnapshot = withExportableAddons(data)
     let hasChanges = false
 
     if (action === 'input') {
-        const current = stringify(data)
+        const current = stringify(exportSnapshot)
         let user = ''
 
         try {
@@ -1627,7 +1662,7 @@ async function toggleSettingsChangesButtons(action: string): Promise<void> {
     }
 
     if (action === 'cancel') {
-        textarea.value = stringify(data)
+        textarea.value = stringify(exportSnapshot)
         hasChanges = false
     }
 

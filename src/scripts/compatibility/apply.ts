@@ -75,6 +75,7 @@ export function filterData(from: 'update' | 'import', current: Sync, target?: Pa
     delete newcurrent?.weather?.lastState
     //@ts-ignore -> Property '...' does not exist on type '...'
     delete newcurrent?.weather?.lastCall
+    delete newcurrent.lumentabAddons
 
     return newcurrent
 }

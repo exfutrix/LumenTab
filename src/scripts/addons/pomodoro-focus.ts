@@ -113,7 +113,9 @@ function syncPomodoroChrome(): void {
 function startIdleWatch(): void {
     if (!watching) {
         watching = true
-        document.addEventListener('pointermove', onFocusPointerMove)
+        document.addEventListener('pointermove', onFocusActivity)
+        document.addEventListener('pointerdown', onFocusActivity)
+        document.addEventListener('keydown', onFocusKeydown)
     }
 
     scheduleIdle()
@@ -122,15 +124,24 @@ function startIdleWatch(): void {
 function stopIdleWatch(): void {
     if (watching) {
         watching = false
-        document.removeEventListener('pointermove', onFocusPointerMove)
+        document.removeEventListener('pointermove', onFocusActivity)
+        document.removeEventListener('pointerdown', onFocusActivity)
+        document.removeEventListener('keydown', onFocusKeydown)
     }
 
     globalThis.clearTimeout(idleTimer)
 }
 
-function onFocusPointerMove(): void {
+function onFocusActivity(): void {
     setIdle(false)
     scheduleIdle()
+}
+
+function onFocusKeydown(event: KeyboardEvent): void {
+    if (event.isComposing || event.keyCode === 229) {
+        return
+    }
+    onFocusActivity()
 }
 
 function scheduleIdle(): void {
