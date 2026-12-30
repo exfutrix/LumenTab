@@ -1,10 +1,10 @@
 {
     "manifest_version": 3,
-    "name": "__MSG_extensionName__",
-    "short_name": "Bonjourr",
-    "version": "22.4.0",
+    "name": "LumenTab",
+    "short_name": "LumenTab",
+    "version": "1.0.0",
     "description": "__MSG_extensionDesc__",
-    "author": "Victor Azevedo and Tahoe Beetschen",
+    "author": "exfutrix (based on Bonjourr by Victor Azevedo and Tahoe Beetschen)",
     "default_locale": "en",
     "icons": {
         "128": "src/assets/favicons/favicon-128x128.png"

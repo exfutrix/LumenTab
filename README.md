@@ -1,248 +1,72 @@
-<h1 align="center">
-  <a href="https://bonjourr.fr">
-    <img src="https://raw.githubusercontent.com/victrme/Bonjourr/master/src/assets/bonjourr.png" width="50%" alt="Bonjourr's website">
-  </a>
-</h1>
+# LumenTab
 
-> **This is a modified version of [Bonjourr](https://github.com/victrme/Bonjourr)**, changed in December 2026. It is not made or supported by the Bonjourr team, and stays under the same [GPL-3.0 license](LICENSE.md).
->
-> Third-party parts added here: [raindrop-fx](https://github.com/SardineFish/raindrop-fx) (MIT, [license](src/scripts/addons/vendor/raindrop-fx/LICENSE)) and ambient sounds from [moodist](https://github.com/remvze/moodist) ([notice](src/assets/sounds/NOTICE.txt)).
->
-> Changes in this version:
->
-> - Group switching that does not squeeze the clock, weather, or group bar, including collapsing a group by clicking it again
-> - A sliding capsule on the selected group
-> - A centered Spotlight-style search overlay
-> - Floating frosted-glass notes
-> - A fullscreen Pomodoro timer whose controls hide when idle
-> - Corner controls with a light glass motion, adapting to light and dark themes
-> - A 7-track field-recording mixer
-> - A WebGL2 refraction rain window, with a 2D rain fallback when the wallpaper cannot be refracted
-> - Weather-driven wallpaper for clear day, clear night, overcast, and rain
->
-> Known limits:
->
-> 1. While **Follow weather** is on, a wallpaper chosen by hand is saved and appears only after follow is turned off.
-> 2. If the weather widget is hidden, the wallpaper keeps the last weather state that was fetched.
->
-> Install the Chrome build from the Release attachment:
->
-> 1. Download the Chrome `.zip` from the Release and unzip it.
-> 2. Open `chrome://extensions` and turn on **Developer mode**.
-> 3. Click **Load unpacked** and select the unzipped folder that contains `manifest.json`.
+Minimalist liquid-glass new tab startpage designed for calm focus, instant navigation, and zero visual clutter.
 
-Bonjourr is a home page for your Internet browser inspired by the looks of iOS.<br>
-While it aims to look and feel minimal, it still brings you lots of options to customise it to your liking. Here's some features:
+> **LumenTab** is an independent, GPL-3.0-licensed derivative project based on [Bonjourr](https://github.com/victrme/Bonjourr) by Victor Azevedo and Tahoe Beetschen. It is not affiliated with or supported by the Bonjourr team.
 
-- 🍏 iOS design language
-- 🏞 Dynamic 4K backgrounds that change according to the mood of the day
-- ⚡️ Fast & lightweight!
-- 🔎 Search bar (compatible with all search engines)
-- 🕰 Analog clock with multiple clock faces
-- 🌤 Weather
-- 🔗 Quick Links
-- ⏱️ Pomodoro
-- 👋 Greets you by your name
-- 🌘 Dark mode
-- 🥖 Emoji as favicon
-- 🧑‍💻 Custom CSS styling
-- 📝 Custom fonts
-- 🔒 Privacy focused & no generative AI
-- 🌎 Multilanguage
+## Features
 
-<br>
+- **Zero-squeeze group switching** — Switch quick-link groups (or click again to collapse) without shifting the clock, weather, or group bar, highlighted by a sliding liquid-glass capsule.
+- **Spotlight local command hub** — Press `Alt+K`, `Ctrl+K`, or `/` (works even when the native searchbar is hidden):
+  - Fuzzy & Chinese pinyin search across quick links
+  - `>` internal commands (switch groups, start Pomodoro, toggle rain window, mute audio, switch wallpaper)
+  - `@` targeted search engine badges
+  - Zero-`eval` inline arithmetic with one-click copy toast
+  - On-demand Chrome tabs & bookmarks teleport (`optional_permissions` only; default permissions remain strictly `["storage"]`)
+  - Strict IME (`isComposing`) and layered `Esc` safety
+- **OKLCH adaptive contrast & micro-tint** — Offscreen `32×32` wallpaper sampling applies low-chroma OKLCH glass tinting and automatically lifts a localized upper-center radial scrim whenever clock-zone luminance exceeds `0.68`, with synchronous 0ms restore from `localStorage`.
+- **7-track field-recording soundscape** — Ambient mixer with 4 liquid-glass one-click presets and an opt-in **Pomodoro auto-audio** toggle (off by default; fades in smoothly on user gesture and suspends `AudioContext` on pause/stop/exit).
+- **WebGL2 refraction rain window & weather wallpaper** — Real-time raindrop refraction over your wallpaper (with automatic 2D canvas fallback) and weather-driven wallpaper switching for clear day, clear night, overcast, and rain.
+- **Floating frosted-glass notes & fullscreen Pomodoro** — Distraction-free overlays whose controls fade out cleanly when idle.
+- **ESM code-splitting & lazy loading** — Heavy addons (`spotlight`, `soundscape`, `oklch-guard`, `raindrop-fx`) load on demand, keeping the entry bundle lightweight (`main.js` ~9.26 KB gz).
 
-## 🚀 Install Bonjourr!
+## Known Limits
 
-[<img src="https://labels.tahoe.be/chrome_download_dark.svg" height="53" alt="Download Bonjourr for Chrome">](https://chrome.google.com/webstore/detail/bonjourr-%C2%B7-minimalist-lig/dlnejlppicbjfcfcedcflplfjajinajd)
-[<img src="https://labels.tahoe.be/firefox_download_dark.svg" height="53" alt="Download Bonjourr for Firefox">](https://addons.mozilla.org/firefox/addon/bonjourr-startpage/)
-[<img src="https://labels.tahoe.be/edge_download_dark.svg" height="53" alt="Download Bonjourr for Edge">](https://microsoftedge.microsoft.com/addons/detail/bonjourr-%C2%B7-minimalist-l/dehmmlejmefjphdeoagelkpaoolicmid)
-[<img src="https://labels.tahoe.be/safari_download_dark.svg" height="53" alt="Download Bonjourr for Safari">]([https://apps.apple.com/fr/app/bonjourr-startpage/id1615431236](https://bonjourr.fr/docs/#safari-macos))
+1. While **Follow weather** is on, a manually selected wallpaper is saved and appears after weather-follow is turned off.
+2. If the weather widget is hidden, weather-driven wallpaper retains the last fetched weather state.
 
-You can also [try it online 🌎](https://online.bonjourr.fr) before installing.
+## Install & Run Locally
 
-<br>
-
-## 👋 Get in touch
-
-Follow us [on Bluesky](https://bsky.app/profile/bonjourr.fr) or check out [our Discord server](https://discord.com/invite/CCAR9J4qVg) where we discuss ideas, features and bug reports. You can also [send us an email](mailto:bonjourr.app@protonmail.com) :)
-
-<br>
-
-## ✍️ Contribute
-
-Here's a list of things you can do to help us out:
-
-- Give us feedback (positive and negative!) on how you use Bonjourr
-- Suggest new features or improvements of the existing ones
-- Create new [CSS snippets](https://bonjourr.fr/docs/customisation/styles/) or [custom profiles](https://bonjourr.fr/docs/customisation/profiles/)
-- Translate [Bonjourr](https://bonjourr.fr/docs/reference/contribute/#translations) or [our website and documentation](https://github.com/morceaudebois/bonjourr.fr#-how-to-add-a-new-language)  to a new language, or complete an existing one
-- Contribute to [our website](https://github.com/morceaudebois/bonjourr.fr)
-- Add new quotes (especially non English/French) to [the API](https://github.com/victrme/i18n-quotes)
-- Suggest new [Unsplash photos](https://bonjourr.fr/docs/customisation/backgrounds/#bonjourr-daylight-images)
-
-<br>
-
-## 🌟 Spread the word!
-
-If you just want to say thank you and support our work, here's some ideas:
-
-- Tweet what you like about Bonjourr! (tag us, on [Bluesky](https://bsky.app/profile/bonjourr.fr) or [Twitter](https://twitter.com/BonjourrTeam/))
-- Leave a review on [Chrome](https://chrome.google.com/webstore/detail/bonjourr-%C2%B7-minimalist-lig/dlnejlppicbjfcfcedcflplfjajinajd), [Firefox](https://addons.mozilla.org/firefox/addon/bonjourr-startpage/) or [Edge](https://microsoftedge.microsoft.com/addons/detail/bonjourr-%C2%B7-minimalist-l/dehmmlejmefjphdeoagelkpaoolicmid)
-- Add a GitHub Star to the repository ⭐️
-
-<br>
-
-## ☕ Donate
-
-If you feel like we've earned it and you want to support independent open source developers, we'll gladly accept your donations! It motivates us to keep improving Bonjourr and makes it feel more real :)
-
-**As a token of our appreciation, donating will also get your name [featured in Bonjourr](https://bonjourr.fr/docs/settings-management/notifications/#supporters-notification) for the entire month after you donate!**
-
-<div>
-
-[Our Ko-Fi Page](https://ko-fi.com/bonjourr) •
-[or donate in crypto](https://commerce.coinbase.com/checkout/095cc203-130d-4e56-9716-3aa10a202d9b)
-
-</div>
-
-<br>
-
-## 🔧 Built with
-
-- No frameworks, plain Typescript & CSS
-- Only small dependencies, [more on npmgraph](https://npmgraph.js.org/?q=https://raw.githubusercontent.com/victrme/Bonjourr/master/package.json#color=outdated)
-- No vibe coding
-- Our tiny hands 🙌
-
-<br>
-
-## 👀 Authors
-
-- **Tahoe Beetschen** · [portfolio](https://tahoe.be) · [GitHub](https://github.com/morceaudebois)
-- **Victor Azevedo** · [portfolio](https://victr.me) · [GitHub](https://github.com/victrme)
-
-<br>
-
-## 🌏 Translators
-
-- **🇸🇪 Swedish translation** · [Benjamin Horn](https://benjaminhorn.io/) · [GitHub](https://github.com/beije)
-- **🇳🇱 Dutch translation** · [Osman Temiz](https://www.reddit.com/user/manllac)
-- **🇵🇱 Polish translation** · [Mateusz K](https://www.reddit.com/user/DiVine92), [Jakub Mikuło](https://github.com/jmikulo) & [Arek Nurzyński](https://github.com/arklanq)
-- **🇷🇺 Russian translation** · [OemDef](https://www.reddit.com/user/OemDef)
-- **🇨🇳 Simplified Chinese translation** · Shuhuai Cao · [GitHub](https://github.com/csh980717)
-- **🇧🇷 Brazilian Portuguese translation** · [Adilson Santos](http://adilsonsantos.pages.dev) · [Github](https://github.com/adilsonfsantos)
-- **🇸🇰 Slovak translation** · Tomáš Švec · [Github](https://github.com/Svec-Tomas) & Roman Bartík
-- **🇨🇿 Czech translation** · Daniel Zima · [Github](https://github.com/ZimaDaniel)
-- **🇩🇪 German translation** · [Bernhard Wittmann](https://bernhardwittmann.com/) · [GitHub](https://github.com/berniwittmann)
-- **🇮🇹 Italian translation** · Trazalca · [GitHub](https://github.com/Trazalca)
-- **🇪🇸 Spanish translation** · [José Alberto](https://github.com/joatb) & [Alí Sinisterra](https://github.com/alisinisterra)
-- **🇷🇴 Romanian translation** · [UnifeGi](https://github.com/UnifeGi) & [Astra](https://dry.nl.eu.org/links)
-- **🇺🇦 Ukrainian translation** · [Anton Boksha](https://antonboksha.dev/) · [GitHub](https://github.com/4doge)
-- **🇹🇷 Turkish translation** · Müslüm Barış Korkmazer · [GitHub](https://github.com/babico)
-- **🇮🇩 Indonesian translation** · Imam Ali Mustofa · [GitHub](https://github.com/darkterminal)
-- **🇩🇰 Danish translation** · kar1 · [GitHub](https://github.com/kar1)
-- **🇫🇮 Finnish translation** · jaajko · [Jaajko](https://jaajko.fi) · [GitHub](https://github.com/jaajko)
-- **🇭🇺 Hungarian translation** · cook3r · [GitHub](https://github.com/cook3r)
-- **🇷🇸 Serbian translation** · [stormigy](https://github.com/stormigy) & [Radoš Milićev](https://github.com/rammba)
-- **🇭🇰 Traditional Chinese translation** · Pu · [GitHub](https://github.com/unknownnumbers)
-- **🇬🇷 Modern Greek translation** · [tseli0s](https://github.com/tseli0s) · [trlef19](https://github.com/trlef19)
-- **🇮🇷 Farsi translation** · ar3h1d · [Github](https://github.com/ar3h1d)
-- **🇵🇹 European Portuguese translation** · [harkadya](https://harkadya.com) & [BlackSpirits](https://github.com/Blackspirits)
-- **🇯🇵 Japanese translation** · [Kou365](https://github.com/Kou365) & 石原英里華 (IshiharaErika)
-- **🇭🇷 Croatian translation** · Ghost
-- **🇦🇿 Azerbaijani translation** · Hacıağa Sadıxov · [GitHub](https://github.com/Hajiagha-Sadikhov)
-- **🇺🇿 Uzbek translation** · Uchkun Rakhimov · [GitHub](https://github.com/uchkunr)
-- **🇧🇾 Belarusian translation** · Eduard Račkoŭski · [GitHub](https://github.com/The518thGuy)
-- **🇰🇷 Korean translation** · Kim JeongHyeon · [GitHub](https://github.com/kimtibber)
-- **🇹🇼 Taigi (Hanji)** · GHSRobert Ciang · [GitHub](https://github.com/GJRobert)
-- **🇮🇳 Telugu translation** · Hajiaga Sadikhov · [GitHub](https://github.com/Hajiaga-Sadikhov)
-- **🇮🇸 Icelandic translation** · JonGretar · [GitHub](https://github.com/JonGretar)
-- **🇮🇳 Hindi translation** · Shriyash Patil · [GitHub](https://github.com/Shriyash-24)
-- **🇮🇳 Marathi translation** · AKDB · [GitHub](https://github.com/akdbtas)
-- **🇲🇹 Maltese translation** · Lucas Fenech Beaumont · [GitHub](https://github.com/lucasfenech18)
-- **🇧🇩 Bengali translation** · flameydev · [GitHub](https://github.com/flameydev)
-
-## 👨‍💻 On pull requests
-
-Bonjourr is open to pull requests, but they do need to be in the spirit of the extension. If you'd like to add a feature, please [open an issue](https://github.com/victrme/Bonjourr/issues) before you start working on it so we can discuss of its implementation. Additionally, please read our [technical documentation](https://github.com/victrme/Bonjourr/blob/master/docs/TECHNICAL.md).
-
-## 🏃‍♂️ Running Bonjourr
-
-### Self-host APIs
-
-If you wish to self-host the APIs used by Bonjourr, you can do so by following the steps in [Bonjourr APIs repository](https://github.com/victrme/bonjourr-apis).
-
-### Run locally
-
-- Install Deno runtime: https://docs.deno.com/runtime/
-- Optionally add Deno extension for [VSCode](https://marketplace.visualstudio.com/items?itemName=denoland.vscode-deno) or [Zed](https://zed.dev/docs/languages/deno)
-- Clone this repository
-- Install dependencies
-- Build Bonjourr
+Prerequisites: [Deno](https://docs.deno.com/runtime/) runtime.
 
 ```bash
-# In root directory
+# Install dependencies
 deno install
 
-# These commands watch changes for each platform
+# Watch mode per platform
 deno task chrome
 deno task edge
 deno task firefox
 deno task online
 
-# Or build all platforms at once
+# Production builds for all 4 platforms
 deno task build
+
+# Type check & unit tests
+deno task types
+deno task test
 ```
 
-#### Chrome
+### Chrome / Edge
 
-- Go to `chrome://extensions`
-- Enable Developer mode
-- Load unpacked and select `/release/chrome` folder
+1. Open `chrome://extensions` (or `edge://extensions`).
+2. Enable **Developer mode**.
+3. Click **Load unpacked** and select `release/chrome` (or `release/edge`).
 
-#### Firefox
+### Firefox
 
-- Go to `about:debugging#/runtime/this-firefox`
-- Select "Load temporary Add-on"
-- Select `manifest.json` in `/release/firefox` folder
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on**.
+3. Select `release/firefox/manifest.json`.
 
-#### Edge
+### Web (Online)
 
-- Go to `edge://extensions`
-- Enable Developer mode
-- Load unpacked and select `/release/edge` folder
-- Replace manifest with `/src/manifests/edge.json`
-- And rename `edge.json` to `manifest.json`
+Run `deno task online` and visit `http://0.0.0.0:8000/`.
 
-#### Safari
+## Attribution & License
 
-- The Safari extension is no longer supported. See [our Ko-fi post about it](https://ko-fi.com/post/On-why-we-wont-be-renewing-our-Apple-Developer-ac-W7W31WQTJ5).
+LumenTab is licensed under the **[GNU General Public License v3.0](LICENSE.md)** (GPL-3.0).
 
-#### Online (web version)
-
-- A live server opens with `deno task online`
-- Go to http://0.0.0.0:8000/
-
-### Using Docker
-
-Prerequisites:
-
-- [Docker](https://docs.docker.com/get-started)
-
-#### Docker CLI
-
-```bash
-docker compose -f docker/compose.yaml up
-# or
-deno task app
-```
-
-Go to http://0.0.0.0:8000/
-
-#### Docker Desktop
-
-- Install [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-- Search for `bonjourr/bonjourr` Hub image
-- Run a new container with `8000` as host port
-- Go to http://0.0.0.0:8000/
+- **Upstream Base**: Based on [Bonjourr](https://github.com/victrme/Bonjourr) (GPL-3.0) by Victor Azevedo and Tahoe Beetschen.
+- **Rain Refraction Engine**: [raindrop-fx](https://github.com/SardineFish/raindrop-fx) (MIT, [license](src/scripts/addons/vendor/raindrop-fx/LICENSE)).
+- **Ambient Audio**: Field recordings from [moodist](https://github.com/remvze/moodist) ([notice](src/assets/sounds/NOTICE.txt)).

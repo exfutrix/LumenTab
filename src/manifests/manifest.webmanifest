@@ -1,6 +1,6 @@
 {
-	"name": "Bonjourr",
-	"description": "Bonjourr replaces your new tab page for something more refined and minimal. We took inspiration from Apple’s design language to create a startpage that both looks amazing and feels great to use in your daily life.",
+	"name": "LumenTab",
+	"description": "Minimalist liquid-glass new tab startpage with Spotlight command hub, OKLCH adaptive contrast, WebGL2 rain window, and ambient soundscape.",
 	"theme_color": "#ffffff",
 	"background_color": "#222222",
 	"display": "standalone",

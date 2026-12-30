@@ -1,10 +1,10 @@
 {
     "extensionName": {
-        "message": "Bonjourr · Minimalist New Tab Page",
+        "message": "LumenTab · Minimalist New Tab",
         "description": "extension name"
     },
     "extensionDesc": {
-        "message": "A beautiful and customizable new tab page inspired by iOS, designed for a calm and focused browsing experience.",
+        "message": "Minimalist liquid-glass new tab with Spotlight command hub, OKLCH adaptive contrast, WebGL2 rain window, and ambient soundscape.",
         "description": "extension description"
     }
 }

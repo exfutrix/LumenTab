@@ -1,10 +1,10 @@
 {
     "extensionName": {
-        "message": "Bonjourr · 简洁新标签页",
+        "message": "LumenTab · 极简液态玻璃新标签页",
         "description": "extension name"
     },
     "extensionDesc": {
-        "message": "一款受 iOS 启发的美观、可定制新标签页，专为安静、专注的浏览体验而设计。",
+        "message": "融合液态玻璃美学、Spotlight 命令中枢、OKLCH 自适应对比度、WebGL2 折射雨窗与 7 轨环境声场的极简新标签页。",
         "description": "extension description"
     }
 }

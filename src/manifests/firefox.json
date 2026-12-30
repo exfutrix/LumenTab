@@ -1,11 +1,11 @@
 {
     "manifest_version": 3,
-    "name": "__MSG_extensionName__",
-    "short_name": "Bonjourr",
-    "version": "22.4.0",
+    "name": "LumenTab",
+    "short_name": "LumenTab",
+    "version": "1.0.0",
     "description": "__MSG_extensionDesc__",
-    "author": "Victor Azevedo and Tahoe Beetschen",
-    "homepage_url": "https://bonjourr.fr",
+    "author": "exfutrix (based on Bonjourr by Victor Azevedo and Tahoe Beetschen)",
+    "homepage_url": "https://github.com/exfutrix/LumenTab",
     "default_locale": "en",
     "icons": {
         "128": "src/assets/favicons/favicon-128x128.png"
@@ -38,7 +38,7 @@
     ],
     "browser_specific_settings": {
         "gecko": {
-            "id": "{4f391a9e-8717-4ba6-a5b1-488a34931fcb}",
+            "id": "lumentab@exfutrix.github.io",
             "strict_min_version": "109.0"
         }
     }
