@@ -38,33 +38,9 @@
     color: color-mix(in srgb, rgb(var(--accent-color)), white 20%);
 }
 
-#settings-footer #bonjourr-version {
+#settings-footer #lumentab-version {
     text-align: center;
     font-size: 0.9em;
-}
-
-#donate {
-    display: flex;
-    justify-content: center;
-}
-
-#donate a {
-    padding: 1.25em;
-}
-
-#donate a:hover {
-    text-decoration: none;
-}
-
-@media (prefers-color-scheme: dark) {
-    #donate a {
-        background-color: rgb(var(--accent-color) / 0.22);
-    }
-
-    #donate a:hover {
-        background-color: rgb(var(--accent-color) / 0.3);
-        color: color-mix(in srgb, rgb(var(--accent-color)), white 20%);
-    }
 }
 
 #made-in {

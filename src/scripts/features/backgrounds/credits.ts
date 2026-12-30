@@ -107,8 +107,8 @@ export function updateCredits(image?: Background): void {
     domrest.textContent = rest
 
     if (image.page.includes('unsplash')) {
-        domlocation.href = `${image.page}?utm_source=Bonjourr&utm_medium=referral`
-        domartist.href = `https://unsplash.com/@${image.username}?utm_source=Bonjourr&utm_medium=referral`
+        domlocation.href = `${image.page}?utm_source=LumenTab&utm_medium=referral`
+        domartist.href = `https://unsplash.com/@${image.username}?utm_source=LumenTab&utm_medium=referral`
     } else {
         domlocation.href = image.page
     }

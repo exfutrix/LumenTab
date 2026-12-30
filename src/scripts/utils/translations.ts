@@ -14,6 +14,10 @@ const translationScopes: Record<TranslationScope, string> = {
 let trns: Translations | undefined
 let currentTrnsLang = 'en'
 
+function rebrandText(text: string): string {
+    return text.replaceAll('Bonjourr', 'LumenTab')
+}
+
 export async function setTranslationCache(language: string, local?: Local): Promise<void> {
     const lang = countryCodeToLanguageCode(language)
 
@@ -37,27 +41,24 @@ export async function setTranslationCache(language: string, local?: Local): Prom
 }
 
 export function traduction(scope: Element | null, lang = 'en'): void {
-    if (lang === 'en') {
-        return
+    const dom = scope ?? document.body
+    const tags = dom.querySelectorAll<HTMLElement>('.trn')
+
+    for (const tag of tags) {
+        const key = tag.dataset.trnKey ?? tag.textContent?.trim() ?? ''
+        tag.dataset.trnKey = key
+        const translated = lang === 'en' ? key : ((trns?.[key] as string) ?? key)
+        tag.textContent = rebrandText(translated)
     }
 
-    if (trns) {
-        const dom = scope ?? document.body
-        const tags = dom.querySelectorAll('.trn')
-        let text: string
-
-        for (const tag of tags) {
-            text = tag.textContent?.trim() ?? ''
-            tag.textContent = (trns[text] as string) ?? text
-        }
+    if (lang !== 'en') {
+        document.documentElement.setAttribute('lang', lang)
+        currentTrnsLang = lang
     }
-
-    document.documentElement.setAttribute('lang', lang)
-    currentTrnsLang = lang
 }
 
 export async function toggleTraduction(lang: string): Promise<void> {
-    const tags = document.querySelectorAll('.trn')
+    const tags = document.querySelectorAll<HTMLElement>('.trn')
     const toggleDict: { [key: string]: string } = {}
     const currentDict = { ...trns }
     let text: string
@@ -74,16 +75,21 @@ export async function toggleTraduction(lang: string): Promise<void> {
 
     // {en: fr} & {en: sv} ==> {fr: sv}
     for (const [key, val] of Object.entries(currentDict)) {
-        if (lang === 'en') {
-            toggleDict[val] = key
-        } else if (newDict) {
-            toggleDict[val] = newDict[key]
+        const nextVal = lang === 'en' ? key : newDict?.[key]
+        if (nextVal !== undefined) {
+            toggleDict[val] = nextVal
+            toggleDict[rebrandText(val)] = nextVal
         }
     }
 
     for (const tag of tags) {
-        text = tag.textContent ?? ''
-        tag.textContent = toggleDict[text] ?? text
+        const trnKey = tag.dataset.trnKey
+        if (trnKey !== undefined) {
+            tag.textContent = rebrandText(lang === 'en' ? trnKey : ((newDict?.[trnKey] as string) ?? trnKey))
+        } else {
+            text = tag.textContent ?? ''
+            tag.textContent = rebrandText(toggleDict[text] ?? text)
+        }
     }
 
     currentTrnsLang = lang
@@ -94,7 +100,7 @@ export function getLang(): string {
 }
 
 export function tradThis(str: string): string {
-    return trns ? (trns[str] ?? str) : str
+    return rebrandText(trns ? (trns[str] ?? str) : str)
 }
 
 // takes titles, translates them and sets them as aria-labels

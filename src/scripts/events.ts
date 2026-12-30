@@ -37,8 +37,6 @@ function keyboardUserActions(advanced: Advanced, event: KeyboardEvent): void {
 
         if (document.querySelector('#help-mode.shown')) {
             document.dispatchEvent(new Event('close-help-mode'))
-        } else if (document.documentElement.dataset.supportersModal !== undefined) {
-            document.dispatchEvent(new Event('close-supporters-modal'))
         } else if (suggestions?.classList.contains('shown')) {
             suggestions.classList.remove('shown')
         } else if (open.contextmenu) {

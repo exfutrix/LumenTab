@@ -1,11 +1,9 @@
 import { darkmode, favicon, pageControl, tabTitle, textShadow } from './features/others.ts'
-import { initSupportersSettingsNotif, supportersNotifications } from './features/supporters.ts'
 import { customFont, fontIsAvailableInSubset, systemfont } from './features/fonts.ts'
 import { backgroundUpdate, initBackgroundOptions, toggleMuteStatus } from './features/backgrounds/index.ts'
 import { buildBackgroundUrls, parseUrlList } from './features/backgrounds/urls.ts'
 import { changeGroupTitle, initGroups } from './features/links/groups.ts'
 import { synchronization } from './features/synchronization/index.ts'
-import { interfacePopup } from './features/popup.ts'
 import { moveElements } from './features/move/index.ts'
 import { hideElements } from './features/hide.ts'
 import { linksImport } from './features/links/bookmarks.ts'
@@ -20,7 +18,7 @@ import { togglePomodoroFocus } from './features/pomodoro.ts'
 import { openSettingsButtonEvent } from './features/contextmenu.ts'
 
 import { colorInput, fadeOut, inputThrottle, turnRefreshButton, webkitRangeTrackColor } from './shared/dom.ts'
-import { BROWSER, IS_MOBILE, PLATFORM, SYNC_DEFAULT } from './defaults.ts'
+import { BROWSER, EXTENSION, IS_MOBILE, PLATFORM, SYNC_DEFAULT } from './defaults.ts'
 import { toggleTraduction, tradThis, traduction, translateAriaLabels } from './utils/translations.ts'
 import { settingsNotifications } from './utils/notifications.ts'
 import { getPermissions } from './utils/permissions.ts'
@@ -125,7 +123,6 @@ function settingsInitEvent(event: Event): void {
     translatePlaceholders()
     localiseSiteLinks()
     initBackgroundOptions(sync, local)
-    initSupportersSettingsNotif(sync)
     initOptionsValues(sync, local)
     initOptionsEvents()
     settingsFooter()
@@ -283,10 +280,6 @@ function initOptionsValues(data: Sync, local: Local): void {
     setCheckbox('i_sbsuggestions', data.searchbar?.suggestions ?? true)
     setCheckbox('i_sbnewtab', data.searchbar?.newtab ?? false)
     setCheckbox('i_qtauthor', data.quotes?.author ?? false)
-
-    // this one's weird because it was a select made into a checkbox
-    setCheckbox('i_announce', data.announcements === 'off' ? false : true)
-    setCheckbox('i_supporters_notif', data.supporters?.enabled ?? true)
 
     colorInput('solid-background', data.backgrounds.color)
     colorInput('texture-color', data.backgrounds.texture.color ?? '#ffffff')
@@ -1018,16 +1011,6 @@ function initOptionsEvents(): void {
     paramId('i_pagewidth').addEventListener('touchend', () => moveElements(undefined, { overlay: false }))
     paramId('i_pagewidth').addEventListener('mouseup', () => moveElements(undefined, { overlay: false }))
 
-    // Updates
-
-    paramId('i_announce').addEventListener('change', function (this): void {
-        interfacePopup(undefined, { announcements: this.checked })
-    })
-
-    onclickdown(paramId('i_supporters_notif'), (_, target) => {
-        supportersNotifications(undefined, { enabled: target.checked })
-    })
-
     // Sync
 
     paramId('i_synctype').addEventListener('change', function (this): void {
@@ -1287,7 +1270,6 @@ async function switchLangs(nextLang: Langs): Promise<void> {
     settingsFooter()
     translatePlaceholders()
     translateAriaLabels('all')
-    supportersNotifications(undefined, { translate: true })
     setModeGlider()
 }
 
@@ -1300,21 +1282,12 @@ function showall(val: boolean, event: boolean): void {
 }
 
 function settingsFooter(): void {
-    const one = document.querySelector<HTMLAnchorElement>('#signature-one')
-    const two = document.querySelector<HTMLAnchorElement>('#signature-two')
-    const version = document.getElementById('version') as HTMLLinkElement
-    const rand = Math.random() > 0.5
-
-    if (one && two) {
-        one.href = rand ? 'https://victr.me/' : 'https://tahoe.be/'
-        two.href = rand ? 'https://tahoe.be/' : 'https://victr.me/'
-        one.textContent = rand ? 'Victor Azevedo' : 'Tahoe Beetschen'
-        two.textContent = rand ? 'Tahoe Beetschen' : 'Victor Azevedo'
-    }
+    const version = document.getElementById('version') as HTMLAnchorElement | null
+    const appVersion = EXTENSION?.runtime?.getManifest?.().version ?? '1.0.0'
 
     if (version) {
-        version.textContent = SYNC_DEFAULT.about.version
-        version.href = `https://github.com/victrme/Bonjourr/releases/${SYNC_DEFAULT.about.version}`
+        version.textContent = `v${appVersion}`
+        version.href = 'https://github.com/exfutrix/LumenTab/releases'
     }
 }
 

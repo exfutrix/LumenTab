@@ -3,7 +3,6 @@ if (globalThis.chrome) {
         chrome.action.onClicked.addListener(() => createNewTab())
         chrome.runtime.onInstalled.addListener(handleInstalled)
         chrome.commands?.onCommand?.addListener(handleCommand)
-        chrome.runtime.setUninstallURL('https://bonjourr.fr/goodbye')
     }
 } else {
     self.addEventListener('activate', updateCache)

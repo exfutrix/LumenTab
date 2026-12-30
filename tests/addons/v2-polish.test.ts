@@ -46,6 +46,8 @@ import { resolveDefaultLang, SYNC_DEFAULT } from '../../src/scripts/defaults.ts'
 import { storage } from '../../src/scripts/storage.ts'
 import { stringify } from '../../src/scripts/utils/stringify.ts'
 import { resolveLauncherKey, shouldFocusCleanPage } from '../../src/scripts/addons/widgets-overlay.ts'
+import { setTranslationCache, tradThis, traduction } from '../../src/scripts/utils/translations.ts'
+import type { Local } from '../../src/types/local.ts'
 
 Deno.test('Spotlight safe math evaluator computes expressions without eval', () => {
     assertEquals(evaluateSafeMath('128*64'), '8192')
@@ -478,4 +480,54 @@ Deno.test('Audit regressions: sync strip, ultra-slow rain downgrade, zh-CN lang,
     analyzeBackgroundEvent({ clear: true })
     assertEquals(document.documentElement.dataset.wallpaperGuard, undefined)
     assertEquals(document.documentElement.style.getPropertyValue('--addon-scrim-alpha'), '')
+})
+
+Deno.test('Branding cleanup: translations rebrand Bonjourr and HTML templates drop upstream links/popups', async () => {
+    const scope = document.createElement('div')
+    const enSpan = document.createElement('span')
+    enSpan.className = 'trn'
+    enSpan.textContent = "These are Bonjourr's bookmarks."
+    scope.append(enSpan)
+
+    // English rebranding
+    await setTranslationCache('en')
+    assertEquals(tradThis('Support Bonjourr'), 'Support LumenTab')
+    traduction(scope, 'en')
+    assertEquals(enSpan.textContent, "These are LumenTab's bookmarks.")
+
+    // Non-English rebranding via cached translation map
+    await setTranslationCache('zh-CN', {
+        translations: {
+            lang: 'zh-CN',
+            "These are Bonjourr's bookmarks.": '这些是Bonjourr的书签。',
+        },
+    } as unknown as Local)
+    assertEquals(tradThis("These are Bonjourr's bookmarks."), '这些是LumenTab的书签。')
+    traduction(scope, 'zh-CN')
+    assertEquals(enSpan.textContent, '这些是LumenTab的书签。')
+
+    // Reset back to English
+    await setTranslationCache('en')
+    traduction(scope, 'en')
+    assertEquals(enSpan.textContent, "These are LumenTab's bookmarks.")
+
+    for (const file of ['settings.html', 'index.html']) {
+        const html = await Deno.readTextFile(new URL(`../../src/${file}`, import.meta.url))
+        for (
+            const forbidden of [
+                'ko-fi.com/bonjourr',
+                'victrme/Bonjourr',
+                'bonjourr.fr/docs',
+                'popup-template',
+                'supporters-modal-template',
+            ]
+        ) {
+            assertEquals(html.includes(forbidden), false, `${file} should not contain ${forbidden}`)
+        }
+        assertEquals(
+            html.includes('https://github.com/exfutrix/LumenTab'),
+            true,
+            `${file} should link to LumenTab repo`,
+        )
+    }
 })

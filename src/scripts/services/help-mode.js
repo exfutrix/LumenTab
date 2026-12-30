@@ -167,15 +167,12 @@ function createHelpModeDisplay() {
     }
 
     // Server statuses
-    fetch('https://bonjourr.fr/').then((resp) => {
-        setServerStatus('help-status-website', resp)
-    })
     fetch('https://weather.bonjourr.fr/').then((resp) => {
         setServerStatus('help-status-weather', resp)
-    })
+    }).catch(() => {})
     fetch('https://services.bonjourr.fr').then((resp) => {
         setServerStatus('help-status-services', resp)
-    })
+    }).catch(() => {})
 
     // LocalStorage
     if (Object.entries(localStorage).length !== 0) {

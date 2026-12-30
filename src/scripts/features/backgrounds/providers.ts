@@ -1,6 +1,6 @@
 const IMAGES: Provider[] = [
     {
-        optgroup: 'Bonjourr',
+        optgroup: 'LumenTab',
         options: [
             {
                 name: 'Bonjourr Daylight',
@@ -43,7 +43,7 @@ const IMAGES: Provider[] = [
 
 const VIDEOS: Provider[] = [
     {
-        optgroup: 'Bonjourr',
+        optgroup: 'LumenTab',
         options: [
             {
                 name: 'Bonjourr Daylight',

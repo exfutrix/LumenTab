@@ -1,8 +1,6 @@
 import { altMode, darkmode, favicon, pageControl, tabTitle, textShadow } from './features/others.ts'
-import { supportersNotifications } from './features/supporters.ts'
 import { synchronization } from './features/synchronization/index.ts'
 import { backgroundsInit } from './features/backgrounds/index.ts'
-import { interfacePopup } from './features/popup.ts'
 import { moveElements } from './features/move/index.ts'
 import { hideElements } from './features/hide.ts'
 import { customFont } from './features/fonts.ts'
@@ -50,13 +48,13 @@ async function startup(): Promise<void> {
     const oldVersion = sync?.about?.version
 
     if (!sync || !local) {
-        console.warn('Storage failed, loading Bonjourr with default settings')
+        console.warn('Storage failed, loading LumenTab with default settings')
         sync = structuredClone(SYNC_DEFAULT)
         local = structuredClone(LOCAL_DEFAULT)
     }
 
     if (oldVersion !== CURRENT_VERSION) {
-        console.info(`Updated Bonjourr, ${oldVersion} => ${CURRENT_VERSION}`)
+        console.info(`Updated LumenTab, ${oldVersion} => ${CURRENT_VERSION}`)
 
         localStorage.setItem('update-archive', JSON.stringify(sync))
 
@@ -115,15 +113,7 @@ async function startup(): Promise<void> {
     onInterfaceDisplay(() => {
         document.body.classList.remove('init')
 
-        supportersNotifications(sync)
         setPotatoComputerMode()
         userActions(sync.advanced)
-
-        interfacePopup({
-            announce: sync.announcements,
-            review: sync.review ?? 0,
-            new: CURRENT_VERSION,
-            old: oldVersion,
-        })
     })
 }
