@@ -420,6 +420,10 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
     }
 
     if (list.length === 0) {
+        if (!document.getElementById('background-media')?.childElementCount) {
+            document.getElementById('background-wrapper')?.classList.remove('hidden')
+            applyBackground(backgrounds.color || '#185A63')
+        }
         return
     }
 

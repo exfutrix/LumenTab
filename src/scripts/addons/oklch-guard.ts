@@ -133,18 +133,20 @@ export function extractOklchFromHex(hex: string, brightness = readCssBrightness(
     return buildMetaFromRgb(rgb[0], rgb[1], rgb[2], undefined, brightness)
 }
 
-export function extractOklchFromImage(
+let activeAnalyzeSeq = 0
+
+function sampleImagePixels(
     img: HTMLImageElement,
     fallbackHex?: string,
     brightness = readCssBrightness(),
-): OklchPaletteMeta | null {
+): { meta: OklchPaletteMeta | null; tainted: boolean } {
     try {
         const size = 32
         const canvas = document.createElement('canvas')
         canvas.width = size
         canvas.height = size
         const ctx = canvas.getContext('2d', { willReadFrequently: true })
-        if (!ctx) return fallbackHex ? extractOklchFromHex(fallbackHex, brightness) : null
+        if (!ctx) return { meta: fallbackHex ? extractOklchFromHex(fallbackHex, brightness) : null, tainted: false }
 
         ctx.drawImage(img, 0, 0, size, size)
         const { data } = ctx.getImageData(0, 0, size, size)
@@ -209,24 +211,58 @@ export function extractOklchFromImage(
         }
 
         const chroma = round3(clamp(0.04 + (effChroma / 0.22) * 0.07, 0.04, 0.11))
-        return recomputeOklchForBrightness(
-            {
-                hue,
-                chroma,
-                avgLuma: rawAvgLuma,
-                clockZoneLuma: rawClockZoneLuma,
-                rawAvgLuma,
-                rawClockZoneLuma,
-                polarity: rawAvgLuma >= 0.58 ? 'light' : 'dark',
-                scrimAlpha: 0,
-                accentColor: `oklch(0.740 ${chroma.toFixed(3)} ${hue.toFixed(1)})`,
-            },
-            brightness,
-        )
+        return {
+            meta: recomputeOklchForBrightness(
+                {
+                    hue,
+                    chroma,
+                    avgLuma: rawAvgLuma,
+                    clockZoneLuma: rawClockZoneLuma,
+                    rawAvgLuma,
+                    rawClockZoneLuma,
+                    polarity: rawAvgLuma >= 0.58 ? 'light' : 'dark',
+                    scrimAlpha: 0,
+                    accentColor: `oklch(0.740 ${chroma.toFixed(3)} ${hue.toFixed(1)})`,
+                },
+                brightness,
+            ),
+            tainted: false,
+        }
     } catch {
         // Cross-origin image without CORS headers: fall back to average color hex
-        return fallbackHex ? extractOklchFromHex(fallbackHex, brightness) : null
+        return {
+            meta: fallbackHex ? extractOklchFromHex(fallbackHex, brightness) : null,
+            tainted: true,
+        }
     }
+}
+
+export function extractOklchFromImage(
+    img: HTMLImageElement,
+    fallbackHex?: string,
+    brightness = readCssBrightness(),
+): OklchPaletteMeta | null {
+    return sampleImagePixels(img, fallbackHex, brightness).meta
+}
+
+function probeCrossOriginImage(src: string, seq: number, fallbackHex?: string, hasImmediateMeta = false): void {
+    const probe = new Image()
+    probe.crossOrigin = 'anonymous'
+    probe.decoding = 'async'
+    probe.onload = (): void => {
+        if (seq !== activeAnalyzeSeq) return
+        const res = sampleImagePixels(probe, fallbackHex, readCssBrightness())
+        if (!res.tainted && res.meta) {
+            applyOklchVisualTokens(res.meta, true)
+        }
+    }
+    probe.onerror = (): void => {
+        if (seq !== activeAnalyzeSeq) return
+        if (!hasImmediateMeta) {
+            applyOklchVisualTokens(null, true)
+        }
+    }
+    probe.src = src
 }
 
 export function applyOklchVisualTokens(meta: OklchPaletteMeta | null, persist = true): void {
@@ -268,16 +304,28 @@ export function applyOklchVisualTokens(meta: OklchPaletteMeta | null, persist = 
 export function analyzeBackgroundEvent(
     detail: { img?: HTMLImageElement; color?: string; clear?: boolean },
 ): OklchPaletteMeta | null {
+    const seq = ++activeAnalyzeSeq
     if (detail.clear) {
         applyOklchVisualTokens(null, true)
         return null
     }
     const brightness = readCssBrightness()
-    const meta = detail.img
-        ? extractOklchFromImage(detail.img, detail.color, brightness)
-        : detail.color
-        ? extractOklchFromHex(detail.color, brightness)
-        : null
+    if (detail.img) {
+        const { meta, tainted } = sampleImagePixels(detail.img, detail.color, brightness)
+        if (meta) {
+            applyOklchVisualTokens(meta, true)
+        }
+        if (tainted) {
+            const src = detail.img.currentSrc || detail.img.src
+            if (detail.img.crossOrigin !== 'anonymous' && /^https?:\/\//i.test(src)) {
+                probeCrossOriginImage(src, seq, detail.color, Boolean(meta))
+            } else if (!meta) {
+                applyOklchVisualTokens(null, true)
+            }
+        }
+        return meta
+    }
+    const meta = detail.color ? extractOklchFromHex(detail.color, brightness) : null
     if (meta) {
         applyOklchVisualTokens(meta, true)
     }

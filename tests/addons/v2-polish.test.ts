@@ -531,3 +531,93 @@ Deno.test('Branding cleanup: translations rebrand Bonjourr and HTML templates dr
         )
     }
 })
+
+Deno.test('Offline wallpaper fallback and CORS-safe OKLCH probe handle tainted URLs cleanly', async () => {
+    const bgSource = await Deno.readTextFile(
+        new URL('../../src/scripts/features/backgrounds/index.ts', import.meta.url),
+    )
+    assertEquals(bgSource.includes("applyBackground(backgrounds.color || '#185A63')"), true)
+    assertEquals(bgSource.includes("document.getElementById('background-wrapper')?.classList.remove('hidden')"), true)
+
+    const origImage = globalThis.Image
+    const origGetContext = HTMLCanvasElement.prototype.getContext
+    const probes: Array<{
+        crossOrigin: string | null
+        src: string
+        onload: (() => void) | null
+        onerror: (() => void) | null
+    }> = []
+
+    const brightPixels = new Uint8ClampedArray(32 * 32 * 4)
+    for (let i = 0; i < brightPixels.length; i += 4) {
+        brightPixels[i] = 240
+        brightPixels[i + 1] = 230
+        brightPixels[i + 2] = 180
+        brightPixels[i + 3] = 255
+    }
+
+    try {
+        globalThis.Image = class FakeImage {
+            crossOrigin: string | null = null
+            decoding = ''
+            src = ''
+            currentSrc = ''
+            onload: (() => void) | null = null
+            onerror: (() => void) | null = null
+            constructor() {
+                probes.push(this)
+            }
+        } as unknown as typeof Image
+
+        // deno-lint-ignore no-explicit-any
+        HTMLCanvasElement.prototype.getContext = function (): any {
+            let lastImgCrossOrigin: string | null = null
+            return {
+                drawImage(img: HTMLImageElement): void {
+                    lastImgCrossOrigin = img.crossOrigin
+                },
+                getImageData(): { data: Uint8ClampedArray } {
+                    if (lastImgCrossOrigin !== 'anonymous') {
+                        throw new Error('SecurityError: tainted canvas')
+                    }
+                    return { data: brightPixels }
+                },
+            }
+        }
+
+        const taintedImg = {
+            crossOrigin: null,
+            currentSrc: 'https://example.com/photo.jpg',
+            src: 'https://example.com/photo.jpg',
+        } as unknown as HTMLImageElement
+
+        // Case A: probe onerror clears stale OKLCH tokens
+        document.documentElement.dataset.wallpaperGuard = 'on'
+        document.documentElement.style.setProperty('--addon-scrim-alpha', '0.24')
+        analyzeBackgroundEvent({ img: taintedImg })
+        assertEquals(probes.length, 1)
+        assertEquals(probes[0].crossOrigin, 'anonymous')
+        assertEquals(probes[0].src, 'https://example.com/photo.jpg')
+        probes[0].onerror?.()
+        assertEquals(document.documentElement.dataset.wallpaperGuard, undefined)
+        assertEquals(document.documentElement.style.getPropertyValue('--addon-scrim-alpha'), '')
+
+        // Case B: probe onload with CORS pixels applies OKLCH tokens
+        analyzeBackgroundEvent({ img: taintedImg })
+        assertEquals(probes.length, 2)
+        probes[1].onload?.()
+        assertEquals(document.documentElement.dataset.wallpaperTone, 'light')
+        assertEquals(document.documentElement.dataset.wallpaperGuard, 'on')
+
+        // Case C: stale probe superseded by clear event is ignored
+        analyzeBackgroundEvent({ img: taintedImg })
+        assertEquals(probes.length, 3)
+        analyzeBackgroundEvent({ clear: true })
+        probes[2].onload?.()
+        assertEquals(document.documentElement.dataset.wallpaperTone, undefined)
+        assertEquals(document.documentElement.dataset.wallpaperGuard, undefined)
+    } finally {
+        globalThis.Image = origImage
+        HTMLCanvasElement.prototype.getContext = origGetContext
+    }
+})
