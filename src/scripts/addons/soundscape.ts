@@ -299,9 +299,9 @@ function renderPanel(): string {
     const rows = SOUND_LIST.map((sound) => {
         const pct = Math.round((prefs.tracks[sound.id] ?? 0) * 100)
         return `
-            <label class="addon-soundscape-row">
+            <label class="addon-soundscape-row${pct > 0 ? ' is-active' : ''}">
                 <span>${sound.label}</span>
-                <input type="range" min="0" max="100" step="1" value="${pct}" data-track="${sound.id}" />
+                <input type="range" min="0" max="100" step="1" value="${pct}" data-track="${sound.id}" style="--pct:${pct}%" />
                 <em>${pct}%</em>
             </label>
         `
@@ -588,6 +588,8 @@ function placeRainCapsule(): void {
 }
 
 function updateRowLabel(input: HTMLInputElement, pct: number): void {
+    input.style.setProperty('--pct', `${pct}%`)
+    input.parentElement?.classList.toggle('is-active', pct > 0)
     const label = input.parentElement?.querySelector('em')
     if (label) {
         label.textContent = `${pct}%`
