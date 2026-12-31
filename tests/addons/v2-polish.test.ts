@@ -36,6 +36,9 @@ import {
     ACTIVE_FRAME_MS,
     computeCrossfadeAlpha,
     createRainPerfState,
+    MAX_DECODED_CACHE,
+    mergePreloadQueue,
+    putBoundedCache,
     stepRainPerfState,
     THROTTLED_FRAME_MS,
     WALLPAPER_CROSSFADE_MS,
@@ -962,4 +965,35 @@ Deno.test('Rain window crossfades wallpaper continuously without hiding raindrop
     const rainTs = await Deno.readTextFile(new URL('../../src/scripts/addons/rain-window.ts', import.meta.url))
     assertEquals(rainTs.includes('revealNativeForWallpaperFade'), false)
     assertEquals(rainTs.includes('stepBackgroundCrossfade'), true)
+
+    assertEquals(MAX_DECODED_CACHE, 5)
+    const cache = new Map<string, number>()
+    putBoundedCache(cache, 'a', 1)
+    putBoundedCache(cache, 'b', 2)
+    putBoundedCache(cache, 'c', 3)
+    putBoundedCache(cache, 'd', 4)
+    putBoundedCache(cache, 'e', 5)
+    // Touching 'a' refreshes its recency so 'b' is evicted next
+    putBoundedCache(cache, 'a', 10)
+    putBoundedCache(cache, 'f', 6)
+    assertEquals([...cache.keys()], ['c', 'd', 'e', 'a', 'f'])
+    assertEquals(cache.get('a'), 10)
+
+    const merged = mergePreloadQueue(
+        ['u3', 'u4', 'cached'],
+        ['u1', 'u2', 'u1', 'active'],
+        new Set(['cached', 'active']),
+        4,
+    )
+    assertEquals(merged, ['u1', 'u2', 'u3', 'u4'])
+
+    const bgTs = await Deno.readTextFile(
+        new URL('../../src/scripts/features/backgrounds/index.ts', import.meta.url),
+    )
+    assertEquals(bgTs.includes('addon-background-preload'), true)
+    assertEquals(bgTs.includes('if (isPreloading && !needNew)'), true)
+    assertEquals(bgTs.includes('publishUpcomingBackgrounds'), true)
+    assertEquals(bgTs.includes("if (resolution === 'small')"), false)
+    assertEquals(rainTs.includes('throttled && !activeCrossfade'), true)
+    assertEquals(rainTs.includes('lastObservedBlur'), true)
 })

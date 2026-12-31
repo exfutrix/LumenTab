@@ -44,8 +44,47 @@ const HEAVY_PRESET: RainPreset = {
 }
 
 const WINDOW_FADE_MS = 220
-export const WALLPAPER_CROSSFADE_MS = 380
-const CROSSFADE_UPLOAD_MIN_MS = 45
+export const WALLPAPER_CROSSFADE_MS = 300
+const CROSSFADE_UPLOAD_MIN_MS = 32
+export const MAX_DECODED_CACHE = 5
+
+export function mergePreloadQueue(
+    existing: string[],
+    incoming: string[],
+    skip: ReadonlySet<string>,
+    maxQueue = 4,
+): string[] {
+    const merged: string[] = []
+    for (const url of [...incoming, ...existing]) {
+        if (!url || skip.has(url) || merged.includes(url)) {
+            continue
+        }
+        merged.push(url)
+        if (merged.length >= maxQueue) {
+            break
+        }
+    }
+    return merged
+}
+
+export function putBoundedCache<T>(
+    cache: Map<string, T>,
+    key: string,
+    value: T,
+    maxSize = MAX_DECODED_CACHE,
+): void {
+    if (cache.has(key)) {
+        cache.delete(key)
+    }
+    cache.set(key, value)
+    while (cache.size > maxSize) {
+        const oldest = cache.keys().next().value
+        if (oldest === undefined) {
+            break
+        }
+        cache.delete(oldest)
+    }
+}
 
 export function computeCrossfadeAlpha(
     elapsedMs: number,
@@ -184,7 +223,10 @@ let applySeq = 0
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
 let hideTimer: ReturnType<typeof setTimeout> | undefined
 let wallpaperWaitTimer: ReturnType<typeof setTimeout> | undefined
-let wallpaperImage: { url: string; load: Promise<HTMLImageElement> } | undefined
+const decodedCache = new Map<string, Promise<HTMLImageElement>>()
+let preloadQueue: string[] = []
+let preloadPumpRunning = false
+let preloadPumpTimer: ReturnType<typeof setTimeout> | undefined
 let paintedBackground = ''
 let lastPaintedCanvas: HTMLCanvasElement | null = null
 let lastPaintedUrl = ''
@@ -244,7 +286,15 @@ function bindRainScene(): void {
 
     if (media) {
         const mediaObserver = new MutationObserver(() => {
-            scheduleRefresh(60)
+            if (shouldShowRain()) {
+                const nextUrl = readWallpaperSource()?.url ?? ''
+                if (nextUrl && nextUrl !== lastPaintedUrl) {
+                    globalThis.clearTimeout(refreshTimer)
+                    void syncRainScene()
+                    return
+                }
+            }
+            scheduleRefresh(16)
         })
         mediaObserver.observe(media, {
             childList: true,
@@ -253,6 +303,15 @@ function bindRainScene(): void {
             attributeFilter: ['class', 'style'],
         })
     }
+
+    document.addEventListener('addon-background-preload', (event: Event) => {
+        const detail = (event as CustomEvent<{ url?: string; urls?: string[] }>).detail
+        const urls = Array.isArray(detail?.urls) ? detail.urls : detail?.url ? [detail.url] : []
+        if (urls.length === 0) {
+            return
+        }
+        enqueuePreloadUrls(urls, 40)
+    })
 
     if (wrapper) {
         const wrapperObserver = new MutationObserver(() => {
@@ -265,8 +324,17 @@ function bindRainScene(): void {
     }
 
     // Blur and brightness are custom properties on <html>
+    let lastObservedBlur = document.documentElement.style.getPropertyValue('--blur')
+    let lastObservedBrightness = document.documentElement.style.getPropertyValue('--brightness')
     const styleObserver = new MutationObserver(() => {
-        scheduleRefresh()
+        const nextBlur = document.documentElement.style.getPropertyValue('--blur')
+        const nextBrightness = document.documentElement.style.getPropertyValue('--brightness')
+        if (nextBlur === lastObservedBlur && nextBrightness === lastObservedBrightness) {
+            return
+        }
+        lastObservedBlur = nextBlur
+        lastObservedBrightness = nextBrightness
+        scheduleRefresh(140)
     })
     styleObserver.observe(document.documentElement, {
         attributes: true,
@@ -483,6 +551,7 @@ async function tryStartWindow(preset: RainPreset, seq: number): Promise<boolean>
 
         globalThis.clearTimeout(hideTimer)
         startLoop()
+        enqueuePreloadUrls(readStoredUpcomingUrls(), 40)
 
         if (windowIsCovering()) {
             return true
@@ -591,6 +660,8 @@ function raindropScriptUrl(): string {
 function dropWindow(): void {
     windowBroken = true
     stopLoop()
+    globalThis.clearTimeout(preloadPumpTimer)
+    preloadPumpTimer = undefined
     document.body.classList.remove('addon-rain-window')
     canvasEl?.remove()
     canvasEl = null
@@ -714,7 +785,7 @@ function renderFrame(now: number): void {
         return
     }
 
-    const minFrameMs = throttled ? THROTTLED_FRAME_MS : ACTIVE_FRAME_MS
+    const minFrameMs = throttled && !activeCrossfade ? THROTTLED_FRAME_MS : ACTIVE_FRAME_MS
     const elapsed = now - lastFrame
     if (elapsed < minFrameMs) {
         return
@@ -754,6 +825,8 @@ function uncoverWallpaper(): void {
 function stopWindow(): void {
     uncoverWallpaper()
     globalThis.clearTimeout(hideTimer)
+    globalThis.clearTimeout(preloadPumpTimer)
+    preloadPumpTimer = undefined
 
     if (document.hidden || reducedMotion) {
         stopLoop()
@@ -867,17 +940,83 @@ function positionOffset(value: string, view: number, draw: number, scale: number
     return (view - draw) / 2
 }
 
-// Keeps the last wallpaper, so refreshes and resizes do not download it again
+function readStoredUpcomingUrls(): string[] {
+    const rawList = document.documentElement.dataset.addonNextBgs
+    if (rawList) {
+        try {
+            const parsed = JSON.parse(rawList)
+            if (Array.isArray(parsed)) {
+                return parsed.filter((item): item is string => typeof item === 'string' && item.length > 0)
+            }
+        } catch {
+            // Fall through to single URL fallback
+        }
+    }
+    const single = document.documentElement.dataset.addonNextBg
+    return single ? [single] : []
+}
+
+function enqueuePreloadUrls(urls: string[], delayMs = 40): void {
+    const skip = new Set<string>([...decodedCache.keys()])
+    if (lastPaintedUrl) {
+        skip.add(lastPaintedUrl)
+    }
+    preloadQueue = mergePreloadQueue(preloadQueue, urls, skip, 4)
+    if (
+        !shouldShowRain() ||
+        windowBroken ||
+        reducedMotion ||
+        document.hidden ||
+        preloadQueue.length === 0 ||
+        preloadPumpRunning ||
+        preloadPumpTimer !== undefined
+    ) {
+        return
+    }
+
+    preloadPumpTimer = globalThis.setTimeout(() => {
+        preloadPumpTimer = undefined
+        void pumpPreloadQueue()
+    }, delayMs)
+}
+
+async function pumpPreloadQueue(): Promise<void> {
+    if (preloadPumpRunning) {
+        return
+    }
+    preloadPumpRunning = true
+    try {
+        while (
+            preloadQueue.length > 0 &&
+            shouldShowRain() &&
+            !windowBroken &&
+            !reducedMotion &&
+            !document.hidden
+        ) {
+            const next = preloadQueue.shift()
+            if (!next || next === lastPaintedUrl || decodedCache.has(next)) {
+                continue
+            }
+            await loadWallpaperImage(next).catch(() => {})
+        }
+    } finally {
+        preloadPumpRunning = false
+    }
+}
+
+// Keeps recent wallpapers decoded in memory so switching feels instant
 function loadWallpaperImage(url: string): Promise<HTMLImageElement> {
-    if (wallpaperImage?.url === url) {
-        return wallpaperImage.load
+    const existing = decodedCache.get(url)
+    if (existing) {
+        putBoundedCache(decodedCache, url, existing)
+        return existing
     }
 
     const load = decodeWallpaper(url)
-    wallpaperImage = { url, load }
+    putBoundedCache(decodedCache, url, load)
     load.catch(() => {
-        if (wallpaperImage?.load === load) {
-            wallpaperImage = undefined
+        if (decodedCache.get(url) === load) {
+            decodedCache.delete(url)
         }
     })
 

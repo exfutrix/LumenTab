@@ -401,10 +401,11 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
         }
     }
 
-    if (isPreloading) {
+    if (isPreloading && !needNew) {
         if (list.length > 0) {
             applyBackground(list[0])
             preloadBackground(list[1])
+            publishUpcomingBackgrounds(list.slice(1, 4))
             return
         }
         localStorage.removeItem('backgroundPreloading')
@@ -413,10 +414,12 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
     if (!needNew && isPaused) {
         if (backgrounds.pausedImage && backgrounds.type === 'images') {
             applyBackground(backgrounds.pausedImage)
+            publishUpcomingBackgrounds(list.slice(1, 4))
             return
         }
         if (backgrounds.pausedVideo && backgrounds.type === 'videos') {
             applyBackground(backgrounds.pausedVideo)
+            publishUpcomingBackgrounds(list.slice(1, 4))
             return
         }
     }
@@ -435,6 +438,7 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
 
     if (!needNew) {
         applyBackground(list[0])
+        publishUpcomingBackgrounds(list.slice(1, 4))
         return
     }
 
@@ -456,6 +460,7 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
         let newlocal = local
 
         preloadBackground(list[1])
+        publishUpcomingBackgrounds(list.slice(1, 4))
 
         newlocal = setCollection(backgrounds, local).fromList(list)
         newlocal.backgroundLastChange = userDate().toString()
@@ -476,6 +481,7 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
 
             preloadBackground(newlist[0])
             preloadBackground(newlist[1])
+            publishUpcomingBackgrounds(newlist.slice(0, 3))
 
             storage.local.set({ backgroundCollections: newlocal.backgroundCollections })
         }
@@ -785,6 +791,33 @@ function preloadNextDaylightPeriod(backgrounds: Backgrounds, local: Local): void
     }
 }
 
+function publishUpcomingBackgrounds(items: Background[], res?: BackgroundSize): void {
+    const activeRes = detectBackgroundSize()
+    const resolution = res ?? activeRes
+    if (res && res !== activeRes) {
+        return
+    }
+    const urls: string[] = []
+    for (const item of items) {
+        if (item?.format !== 'image') {
+            continue
+        }
+        const src = item.urls?.[resolution]
+        if (src && !urls.includes(src)) {
+            urls.push(src)
+        }
+        if (urls.length >= 3) {
+            break
+        }
+    }
+    if (urls.length === 0) {
+        return
+    }
+    document.documentElement.dataset.addonNextBgs = JSON.stringify(urls)
+    document.documentElement.dataset.addonNextBg = urls[0]
+    document.dispatchEvent(new CustomEvent('addon-background-preload', { detail: { url: urls[0], urls } }))
+}
+
 function preloadBackground(media: Background | undefined, res?: BackgroundSize): void | Promise<unknown> {
     if (!media) {
         return
@@ -796,6 +829,7 @@ function preloadBackground(media: Background | undefined, res?: BackgroundSize):
     const src = media.urls[resolution]
 
     if (media.format === 'image') {
+        publishUpcomingBackgrounds([media], resolution)
         const img = document.createElement('img')
         img.fetchPriority = 'low'
 
@@ -804,6 +838,11 @@ function preloadBackground(media: Background | undefined, res?: BackgroundSize):
                 localStorage.removeItem('backgroundPreloading')
                 img.remove()
                 resolve(true)
+            })
+            img.addEventListener('error', () => {
+                localStorage.removeItem('backgroundPreloading')
+                img.remove()
+                resolve(false)
             })
 
             img.src = src
