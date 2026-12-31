@@ -1355,137 +1355,65 @@
 </div>
 
 <div class="settings-title" id="searchbar_title">
-    <h2><span class="settings-emoji">🔎 </span><span class="trn">Search bar</span></h2>
+    <h2><span class="settings-emoji">🔎 </span><span class="trn">Search</span></h2>
 </div>
 
 <div class="param">
-    <div class="activate_searchbar wrapper">
-        <label for="i_sb" class="trn">Enable</label>
-        <input id="i_sb" class="switch" type="checkbox" />
+    <div class="wrapper">
+        <span>
+            <label for="i_sbengine" class="trn">Search engine</label>
+            <button class="tooltip ttsearchengine" title="What does this do?">
+                ?
+            </button>
+        </span>
+        <select id="i_sbengine" class="choose_search">
+            <option value="default" class="trn">Default</option>
+            <option value="google">Google</option>
+            <option value="ddg">DuckDuckGo</option>
+            <option value="bing">Bing</option>
+            <option value="yahoo">Yahoo</option>
+            <option value="startpage">Startpage</option>
+            <option value="brave">Brave</option>
+            <option value="lilo">Lilo</option>
+            <option value="ecosia">Ecosia</option>
+            <option value="qwant">Qwant</option>
+            <option value="baidu">Baidu</option>
+            <option value="custom" class="trn">Custom</option>
+        </select>
     </div>
 
-    <div id="searchbar_options" class="dropdown">
+    <p class="tooltiptext dropdown ttsearchengine">
+        <span class="trn">Change the endpoint of the search bar.</span>
+    </p>
+
+    <div id="searchbar_request" class="dropdown">
         <hr />
-
         <div class="wrapper">
-            <label for="i_sbnewtab" class="trn">Open in new tab</label>
-            <input id="i_sbnewtab" class="switch" type="checkbox" />
-        </div>
+            <label for="i_sbrequest" class="trn">URL request</label>
 
-        <hr />
-
-        <div class="wrapper">
-            <label for="i_sbsuggestions" class="trn">Suggestions</label>
-            <input id="i_sbsuggestions" class="switch" type="checkbox" />
-        </div>
-
-        <div class="as as_searchbar dropdown">
-            <hr />
-
-            <div class="wrapper">
-                <span>
-                    <label for="i_sbengine" class="trn">Search engine</label>
-                    <button class="tooltip ttsearchengine" title="What does this do?">
-                        ?
-                    </button>
-                </span>
-                <select id="i_sbengine" class="choose_search">
-                    <option value="default" class="trn">Default</option>
-                    <option value="google">Google</option>
-                    <option value="ddg">DuckDuckGo</option>
-                    <option value="bing">Bing</option>
-                    <option value="yahoo">Yahoo</option>
-                    <option value="startpage">Startpage</option>
-                    <option value="brave">Brave</option>
-                    <option value="lilo">Lilo</option>
-                    <option value="ecosia">Ecosia</option>
-                    <option value="qwant">Qwant</option>
-                    <option value="baidu">Baidu</option>
-                    <option value="custom" class="trn">Custom</option>
-                </select>
-            </div>
-
-            <p class="tooltiptext dropdown ttsearchengine">
-                <span class="trn">Change the endpoint of the search bar.</span>
-            </p>
-
-            <div id="searchbar_request" class="dropdown">
-                <hr />
-                <div class="wrapper">
-                    <label for="i_sbrequest" class="trn">URL request</label>
-
-                    <form id="f_sbrequest" class="network-form">
-                        <div>
-                            <input
-                                id="i_sbrequest"
-                                name="sbrequest"
-                                type="text"
-                                placeholder="Search query: %s"
-                                maxlength="512"
-                            />
-                            <button type="submit">
-                                <span></span>
-                            </button>
-                        </div>
-                        <small class="network-form-warning"></small>
-                    </form>
-                </div>
-            </div>
-
-            <hr />
-
-            <div class="wrapper">
-                <label for="i_sbplaceholder" class="trn">Placeholder text</label>
-                <input
-                    type="text"
-                    name="sbplaceholder"
-                    id="i_sbplaceholder"
-                    autocomplete="off"
-                    maxlength="48"
-                    placeholder="Search"
-                />
-            </div>
-
-            <hr />
-
-            <div class="wrapper">
-                <label for="i_sbwidth" class="trn">Width</label>
-                <input
-                    id="i_sbwidth"
-                    type="range"
-                    name="i_sbwidth"
-                    min="10"
-                    max="60"
-                    step="2"
-                    value="30"
-                    class="range"
-                />
-            </div>
-
-            <hr />
-
-            <div class="wrapper">
-                <label for="i_sb-opacity" class="trn">Background</label>
-
-                <div id="sb-background-range" class="split-inputs split-range">
-                    <input id="i_sb-opacity" name="i_sb-opacity" class="range" type="range" min="0" max="15" step="1" />
-
-                    <button id="i_sb-shade" title="Search bar shade" class="input-btn icon-only">
-                        <span data-value="light">
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-                                <use href="src/assets/labels/sprites.svg#icon-sun"></use>
-                            </svg>
-                        </span>
-
-                        <span data-value="dark">
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-                                <use href="src/assets/labels/sprites.svg#icon-moon"></use>
-                            </svg>
-                        </span>
+            <form id="f_sbrequest" class="network-form">
+                <div>
+                    <input
+                        id="i_sbrequest"
+                        name="sbrequest"
+                        type="text"
+                        placeholder="Search query: %s"
+                        maxlength="512"
+                    />
+                    <button type="submit">
+                        <span></span>
                     </button>
                 </div>
-            </div>
+                <small class="network-form-warning"></small>
+            </form>
         </div>
+    </div>
+
+    <hr />
+
+    <div class="wrapper">
+        <label for="i_sbnewtab" class="trn">Open in new tab</label>
+        <input id="i_sbnewtab" class="switch" type="checkbox" />
     </div>
 </div>
 

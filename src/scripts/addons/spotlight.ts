@@ -10,6 +10,7 @@ import {
 } from './teleport.ts'
 import { computeFrecencyBoost, type FrecencyEntry, readAddonConfig, recordLinkFrecency } from './addon-store.ts'
 import { showAddonToast } from './addon-toast.ts'
+import { addonText } from './addon-i18n.ts'
 import { SOUNDSCAPE_PRESETS, type SoundscapePreset } from './soundscape-presets.ts'
 import { inferTitleFromUrl, normalizeLinkUrl, openQuickAddDialog, parseSingleLinkLine } from './quick-add.ts'
 import { matchBuiltinSiteSearch, resolveSiteSearchTemplate, scoreUrlMatch } from './site-match.ts'
@@ -122,9 +123,9 @@ export function matchSiteSearchFromLinks(
 
 interface DirectCommandSpec {
     id: string
-    title: string
-    subtitle: string
-    tag: string
+    title: () => string
+    subtitle: () => string
+    tag: () => string
     aliases: readonly string[]
     run: () => void
 }
@@ -132,9 +133,9 @@ interface DirectCommandSpec {
 const DIRECT_COMMAND_SPECS: readonly DirectCommandSpec[] = [
     {
         id: 'direct-cmd-focus',
-        title: '开启全屏番茄钟专注',
-        subtitle: '自动退隐控制栏，可联动专注伴音',
-        tag: '命令',
+        title: () => addonText('开启全屏番茄钟专注', 'Start fullscreen Pomodoro'),
+        subtitle: () => addonText('自动退隐控制栏，可联动专注伴音', 'Hides controls with optional focus audio'),
+        tag: () => addonText('命令', 'Cmd'),
         aliases: ['focus', '专注', '番茄'],
         run: () => {
             closeSpotlight()
@@ -143,9 +144,9 @@ const DIRECT_COMMAND_SPECS: readonly DirectCommandSpec[] = [
     },
     {
         id: 'direct-cmd-mute',
-        title: '静音 / 恢复环境音',
-        subtitle: '平滑淡出挂起或按上次预设恢复',
-        tag: '命令',
+        title: () => addonText('静音 / 恢复环境音', 'Mute / resume soundscape'),
+        subtitle: () => addonText('平滑淡出挂起或按上次预设恢复', 'Smoothly fades out or restores last preset'),
+        tag: () => addonText('命令', 'Cmd'),
         aliases: ['mute', '静音'],
         run: () => {
             closeSpotlight()
@@ -154,9 +155,9 @@ const DIRECT_COMMAND_SPECS: readonly DirectCommandSpec[] = [
     },
     {
         id: 'direct-cmd-rain',
-        title: '开启 / 关闭折射雨窗',
-        subtitle: '玻璃雨滴折射 · 再次执行可关闭',
-        tag: '命令',
+        title: () => addonText('开启 / 关闭折射雨窗', 'Toggle rain window'),
+        subtitle: () => addonText('玻璃雨滴折射 · 再次执行可关闭', 'Glass raindrop refraction · run again to turn off'),
+        tag: () => addonText('命令', 'Cmd'),
         aliases: ['rain', '雨窗'],
         run: () => {
             closeSpotlight()
@@ -165,9 +166,9 @@ const DIRECT_COMMAND_SPECS: readonly DirectCommandSpec[] = [
     },
     {
         id: 'direct-cmd-sound',
-        title: '打开声场混音面板',
-        subtitle: '预设音景、雨窗模式与专注伴音',
-        tag: '命令',
+        title: () => addonText('打开声场混音面板', 'Open soundscape mixer'),
+        subtitle: () => addonText('预设音景、雨窗模式与专注伴音', 'Ambient presets, rain window & focus audio'),
+        tag: () => addonText('命令', 'Cmd'),
         aliases: ['sound', 'soundscape', '声场', '混音'],
         run: () => {
             closeSpotlight()
@@ -176,9 +177,10 @@ const DIRECT_COMMAND_SPECS: readonly DirectCommandSpec[] = [
     },
     {
         id: 'direct-cmd-notes',
-        title: '打开 / 隐藏悬浮笔记',
-        subtitle: '直接输入 notes 或点击右上角笔记图标',
-        tag: '命令',
+        title: () => addonText('打开 / 隐藏悬浮笔记', 'Toggle floating notes'),
+        subtitle: () =>
+            addonText('直接输入 notes 或点击右上角笔记图标', 'Type notes or click the top-right notes icon'),
+        tag: () => addonText('命令', 'Cmd'),
         aliases: ['notes', 'note', '笔记'],
         run: () => {
             closeSpotlight()
@@ -187,21 +189,21 @@ const DIRECT_COMMAND_SPECS: readonly DirectCommandSpec[] = [
     },
     {
         id: 'direct-cmd-nextbg',
-        title: '切换下一张壁纸',
-        subtitle: '刷新背景并触发 OKLCH 护眼',
-        tag: '命令',
+        title: () => addonText('切换下一张壁纸', 'Next wallpaper'),
+        subtitle: () => addonText('刷新背景并触发 OKLCH 护眼', 'Refresh background & OKLCH contrast guard'),
+        tag: () => addonText('命令', 'Cmd'),
         aliases: ['nextbg', '壁纸'],
         run: () => {
             closeSpotlight()
             void backgroundUpdate({ refresh: new Event('click') })
-            showAddonToast('正在切换背景壁纸')
+            showAddonToast(addonText('正在切换背景壁纸', 'Switching wallpaper'))
         },
     },
     {
         id: 'direct-cmd-settings',
-        title: '打开偏好设置',
-        subtitle: '展开 LumenTab 右侧实时预览抽屉',
-        tag: '命令',
+        title: () => addonText('打开偏好设置', 'Open settings'),
+        subtitle: () => addonText('展开 LumenTab 右侧实时预览抽屉', 'Open LumenTab side drawer'),
+        tag: () => addonText('命令', 'Cmd'),
         aliases: ['settings', 'setting', '设置'],
         run: () => {
             closeSpotlight()
@@ -210,9 +212,10 @@ const DIRECT_COMMAND_SPECS: readonly DirectCommandSpec[] = [
     },
     {
         id: 'direct-cmd-add',
-        title: '批量添加快速链接',
-        subtitle: '支持多行粘贴网址 / Markdown 或导入书签',
-        tag: '命令',
+        title: () => addonText('批量添加快速链接', 'Add / manage links'),
+        subtitle: () =>
+            addonText('支持多行粘贴网址 / Markdown 或导入书签', 'Paste URLs, Markdown links, or import bookmarks'),
+        tag: () => addonText('命令', 'Cmd'),
         aliases: ['add', '添加'],
         run: () => {
             closeSpotlight()
@@ -232,16 +235,16 @@ export function matchDirectCommands(trimmed: string): SpotlightRow[] {
         const mins = Math.max(1, Math.min(180, Number(focusMinMatch[1])))
         return [{
             id: `direct-cmd-focus-${mins}`,
-            title: `开启 ${mins} 分钟全屏番茄钟`,
-            subtitle: '自动退隐控制栏，可联动专注伴音',
-            tag: '命令',
+            title: addonText(`开启 ${mins} 分钟全屏番茄钟`, `Start ${mins}-min fullscreen Pomodoro`),
+            subtitle: addonText('自动退隐控制栏，可联动专注伴音', 'Hides controls with optional focus audio'),
+            tag: addonText('命令', 'Cmd'),
             score: 950,
             action: () => {
                 closeSpotlight()
                 document.dispatchEvent(
                     new CustomEvent('addon-focus-command', { detail: { minutes: mins, start: true } }),
                 )
-                showAddonToast(`已开启 ${mins} 分钟专注`)
+                showAddonToast(addonText(`已开启 ${mins} 分钟专注`, `Started ${mins}-min focus`))
             },
         }]
     }
@@ -264,9 +267,9 @@ export function matchDirectCommands(trimmed: string): SpotlightRow[] {
         if (best > 0) {
             hits.push({
                 id: spec.id,
-                title: spec.title,
-                subtitle: spec.subtitle,
-                tag: spec.tag,
+                title: spec.title(),
+                subtitle: spec.subtitle(),
+                tag: spec.tag(),
                 score: best,
                 action: spec.run,
             })
@@ -277,18 +280,19 @@ export function matchDirectCommands(trimmed: string): SpotlightRow[] {
         lower === 'preset' || lower === '预设' || lower === '音景' || (lower.length >= 3 && 'preset'.startsWith(lower))
     ) {
         for (const { preset } of matchPresetCommands('> preset')) {
+            const label = addonText(preset.label, preset.labelEn)
             hits.push({
                 id: `direct-preset-${preset.id}`,
-                title: `声场预设：${preset.label}`,
-                subtitle: `切换至「${preset.label}」并开始播放`,
-                tag: '预设',
+                title: addonText(`声场预设：${label}`, `Preset: ${label}`),
+                subtitle: addonText(`切换至「${label}」并开始播放`, `Switch to "${label}" and play`),
+                tag: addonText('预设', 'Preset'),
                 score: lower === 'preset' || hasCjk ? 870 : 750,
                 action: () => {
                     closeSpotlight()
                     document.dispatchEvent(
                         new CustomEvent('addon-soundscape-command', { detail: { type: 'preset', value: preset.id } }),
                     )
-                    showAddonToast(`已切换声场预设：${preset.label}`)
+                    showAddonToast(addonText(`已切换声场预设：${label}`, `Preset: ${label}`))
                 },
             })
         }
@@ -340,8 +344,11 @@ export function resolveFallbackSearch(
                 const parsed = new URL(targetUrl)
                 if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
                     return {
-                        title: `在 ${parsed.hostname} 搜索 “${query}”`,
-                        subtitle: '使用自定义搜索引擎查找',
+                        title: addonText(
+                            `在 ${parsed.hostname} 搜索 “${query}”`,
+                            `Search ${parsed.hostname} for "${query}"`,
+                        ),
+                        subtitle: addonText('使用自定义搜索引擎查找', 'Search with custom engine'),
                         url: targetUrl,
                     }
                 }
@@ -350,8 +357,8 @@ export function resolveFallbackSearch(
             }
         }
         return {
-            title: `在 Google 搜索 “${query}”`,
-            subtitle: '自定义搜索引擎无效，回落 Google',
+            title: addonText(`在 Google 搜索 “${query}”`, `Search Google for "${query}"`),
+            subtitle: addonText('自定义搜索引擎无效，回落 Google', 'Invalid custom engine, falling back to Google'),
             url: `https://www.google.com/search?q=${encoded}`,
         }
     }
@@ -359,22 +366,25 @@ export function resolveFallbackSearch(
     if (engine === 'default') {
         if (canBrowserSearch) {
             return {
-                title: `使用浏览器默认引擎搜索 “${query}”`,
-                subtitle: '调用浏览器当前默认搜索引擎查找',
+                title: addonText(`使用浏览器默认引擎搜索 “${query}”`, `Search default engine for "${query}"`),
+                subtitle: addonText('调用浏览器当前默认搜索引擎查找', 'Uses your browser default search engine'),
                 useBrowserSearch: true,
             }
         }
         return {
-            title: `在 Google 搜索 “${query}”`,
-            subtitle: '未授权浏览器默认搜索，回落 Google（可在设置切换引擎）',
+            title: addonText(`在 Google 搜索 “${query}”`, `Search Google for "${query}"`),
+            subtitle: addonText(
+                '未授权浏览器默认搜索，回落 Google（可在设置切换引擎）',
+                'Default search unavailable, using Google (change in settings)',
+            ),
             url: `https://www.google.com/search?q=${encoded}`,
         }
     }
 
     const meta = SEARCH_ENGINE_META[engine] ?? SEARCH_ENGINE_META.google
     return {
-        title: `在 ${meta.name} 搜索 “${query}”`,
-        subtitle: `使用当前默认搜索引擎（${meta.name}）查找`,
+        title: addonText(`在 ${meta.name} 搜索 “${query}”`, `Search ${meta.name} for "${query}"`),
+        subtitle: addonText(`使用当前默认搜索引擎（${meta.name}）查找`, `Search with ${meta.name}`),
         url: meta.url.replace('%s', encoded),
     }
 }
@@ -526,6 +536,9 @@ let inputEl: HTMLInputElement | null = null
 let badgeEl: HTMLSpanElement | null = null
 let listEl: HTMLDivElement | null = null
 let tpAuthChipEl: HTMLButtonElement | null = null
+let addChipEl: HTMLButtonElement | null = null
+let cmdChipEl: HTMLButtonElement | null = null
+let kbdLegendEl: HTMLSpanElement | null = null
 
 let open = false
 let activeRows: SpotlightRow[] = []
@@ -535,6 +548,7 @@ let cachedBookmarks: TeleportResultItem[] = []
 let cachedGroups: string[] = []
 let cachedSearchbar: Searchbar | undefined
 let cachedQuicklinksOn = true
+let cachedLinkNewTab = false
 let cachedFrecency: Record<string, FrecencyEntry> = {}
 let recentTabs: TeleportResultItem[] = []
 let teleportTabs: TeleportResultItem[] = []
@@ -567,7 +581,9 @@ function navigateUrl(url: string, newTab: boolean): void {
 
 function dispatchRainMode(mode: 'off' | 'window'): void {
     document.dispatchEvent(new CustomEvent('addon-soundscape-command', { detail: { type: 'rain', value: mode } }))
-    showAddonToast(mode === 'off' ? '已关闭雨窗' : '已开启雨窗')
+    showAddonToast(
+        mode === 'off' ? addonText('已关闭雨窗', 'Rain window off') : addonText('已开启雨窗', 'Rain window on'),
+    )
 }
 
 function dispatchRainToggle(): void {
@@ -579,7 +595,7 @@ function triggerTeleportAuth(): void {
         teleportNeedsAuth = perm.supported && !perm.allGranted
         updateTeleportAuthChip()
         if (perm.tabs || perm.bookmarks) {
-            showAddonToast('已开启标签页与书签搜索')
+            showAddonToast(addonText('已开启标签页与书签搜索', 'Tab & bookmark search enabled'))
             if (perm.tabs) {
                 void listRecentOpenTabs(4).then((tabs) => {
                     recentTabs = tabs
@@ -605,14 +621,19 @@ function triggerTeleportAuth(): void {
 function buildLandingRows(): SpotlightRow[] {
     const rows: SpotlightRow[] = []
     const rainOn = readAddonConfig().soundscape.rainMode === 'window'
+    const startSection = addonText('开始使用', 'Get started')
+    const quickSection = addonText('快捷操作', 'Quick actions')
 
     if (cachedLinks.length === 0) {
         rows.push({
             id: 'onboard-add-links',
-            section: '开始使用',
-            title: '添加常用网站',
-            subtitle: '点选常用推荐、多行粘贴网址，或从浏览器书签导入',
-            tag: '添加',
+            section: startSection,
+            title: addonText('添加常用网站', 'Add favorite sites'),
+            subtitle: addonText(
+                '点选常用推荐、多行粘贴网址，或从浏览器书签导入',
+                'Pick starters, paste URLs/Markdown, or import bookmarks',
+            ),
+            tag: addonText('添加', 'Add'),
             score: 1000,
             action: () => {
                 closeSpotlight()
@@ -622,10 +643,13 @@ function buildLandingRows(): SpotlightRow[] {
         if (teleportNeedsAuth) {
             rows.push({
                 id: 'onboard-auth-teleport',
-                section: '开始使用',
-                title: '开启书签与标签页搜索',
-                subtitle: '按需授权，搜索浏览器书签与已打开标签页',
-                tag: '授权',
+                section: startSection,
+                title: addonText('开启书签与标签页搜索', 'Enable tab & bookmark search'),
+                subtitle: addonText(
+                    '按需授权，搜索浏览器书签与已打开标签页',
+                    'Grant on-demand access to tabs and bookmarks',
+                ),
+                tag: addonText('授权', 'Auth'),
                 score: 990,
                 action: () => {
                     triggerTeleportAuth()
@@ -643,15 +667,15 @@ function buildLandingRows(): SpotlightRow[] {
             for (const link of topLinks) {
                 rows.push({
                     id: `landing-link-${link._id}`,
-                    section: '常用网站',
+                    section: addonText('常用网站', 'Top sites'),
                     title: link.title || inferTitleFromUrl(link.url),
                     subtitle: link.url,
-                    tag: '直达',
+                    tag: addonText('直达', 'Open'),
                     score: 1000,
                     action: (newTab) => {
                         recordLinkFrecency(link.url)
                         closeSpotlight()
-                        navigateUrl(link.url, newTab)
+                        navigateUrl(link.url, newTab || cachedLinkNewTab)
                     },
                 })
             }
@@ -660,10 +684,10 @@ function buildLandingRows(): SpotlightRow[] {
         for (const tab of recentTabs.slice(0, 2)) {
             rows.push({
                 id: `recent-${tab.id}`,
-                section: '最近标签页',
+                section: addonText('最近标签页', 'Recent tabs'),
                 title: tab.title,
                 subtitle: tab.subtitle,
-                tag: '标签页',
+                tag: addonText('标签页', 'Tab'),
                 score: tab.score,
                 action: async () => {
                     closeSpotlight()
@@ -678,10 +702,13 @@ function buildLandingRows(): SpotlightRow[] {
     rows.push(
         {
             id: 'quick-focus',
-            section: '快捷操作',
-            title: '开启全屏番茄钟专注',
-            subtitle: '输入 focus 或 focus 45 · 自动退隐控制栏',
-            tag: '专注',
+            section: quickSection,
+            title: addonText('开启全屏番茄钟专注', 'Start fullscreen Pomodoro'),
+            subtitle: addonText(
+                '输入 focus 或 focus 45 · 自动退隐控制栏',
+                'Type focus or focus 45 · hides UI controls',
+            ),
+            tag: addonText('专注', 'Focus'),
             score: 880,
             action: () => {
                 closeSpotlight()
@@ -690,10 +717,15 @@ function buildLandingRows(): SpotlightRow[] {
         },
         {
             id: 'quick-rain-window',
-            section: '快捷操作',
-            title: rainOn ? '关闭折射雨窗' : '开启折射雨窗',
-            subtitle: 'WebGL2 玻璃雨滴，跨域壁纸自动回落细雨',
-            tag: '雨窗',
+            section: quickSection,
+            title: rainOn
+                ? addonText('关闭折射雨窗', 'Turn off rain window')
+                : addonText('开启折射雨窗', 'Turn on rain window'),
+            subtitle: addonText(
+                'WebGL2 玻璃雨滴，跨域壁纸自动回落细雨',
+                'WebGL2 raindrop refraction with 2D fallback',
+            ),
+            tag: addonText('雨窗', 'Rain'),
             score: 860,
             action: () => {
                 closeSpotlight()
@@ -702,10 +734,10 @@ function buildLandingRows(): SpotlightRow[] {
         },
         {
             id: 'quick-mute',
-            section: '快捷操作',
-            title: '静音 / 恢复环境音',
-            subtitle: '输入 mute · 平滑淡出或按上次预设恢复',
-            tag: '声音',
+            section: quickSection,
+            title: addonText('静音 / 恢复环境音', 'Mute / resume soundscape'),
+            subtitle: addonText('输入 mute · 平滑淡出或按上次预设恢复', 'Type mute · fades out or resumes last preset'),
+            tag: addonText('声音', 'Audio'),
             score: 840,
             action: () => {
                 closeSpotlight()
@@ -714,10 +746,10 @@ function buildLandingRows(): SpotlightRow[] {
         },
         {
             id: 'quick-settings',
-            section: '快捷操作',
-            title: '打开偏好设置',
-            subtitle: '展开 LumenTab 右侧实时预览抽屉',
-            tag: '设置',
+            section: quickSection,
+            title: addonText('打开偏好设置', 'Open settings'),
+            subtitle: addonText('展开 LumenTab 右侧实时预览抽屉', 'Open LumenTab side drawer'),
+            tag: addonText('设置', 'Prefs'),
             score: 820,
             action: () => {
                 closeSpotlight()
@@ -740,16 +772,19 @@ function buildCommandRows(rawQuery: string): SpotlightRow[] {
         const mins = focusMatch?.[1] ? Math.max(1, Math.min(180, Number(focusMatch[1]))) : 25
         rows.push({
             id: `cmd-focus-${mins}`,
-            title: `开启 ${mins} 分钟全屏番茄钟`,
-            subtitle: '自动退隐控制栏，若已开启专注伴音将平滑淡入',
-            tag: '专注',
+            title: addonText(`开启 ${mins} 分钟全屏番茄钟`, `Start ${mins}-min fullscreen Pomodoro`),
+            subtitle: addonText(
+                '自动退隐控制栏，若已开启专注伴音将平滑淡入',
+                'Hides controls; fades in focus audio if enabled',
+            ),
+            tag: addonText('专注', 'Focus'),
             score: focusMatch ? 1000 : 900,
             action: () => {
                 closeSpotlight()
                 document.dispatchEvent(
                     new CustomEvent('addon-focus-command', { detail: { minutes: mins, start: true } }),
                 )
-                showAddonToast(`已开启 ${mins} 分钟专注`)
+                showAddonToast(addonText(`已开启 ${mins} 分钟专注`, `Started ${mins}-min focus`))
             },
         })
     }
@@ -759,17 +794,27 @@ function buildCommandRows(rawQuery: string): SpotlightRow[] {
     if (rainMatch || 'rain'.includes(lower) || '雨窗'.includes(lower) || !lower) {
         const requested = rainMatch?.[1] as 'off' | 'window' | undefined
         const variants: Array<{ mode: 'off' | 'window'; title: string; sub: string; score: number }> = requested
-            ? [{ mode: requested, title: `雨窗模式：${requested}`, sub: '切换玻璃折射雨窗', score: 990 }]
+            ? [{
+                mode: requested,
+                title: addonText(`雨窗模式：${requested}`, `Rain window: ${requested}`),
+                sub: addonText('切换玻璃折射雨窗', 'Toggle glass raindrop refraction'),
+                score: 990,
+            }]
             : [
-                { mode: 'window', title: '开启折射雨窗', sub: '> rain window', score: 870 },
-                { mode: 'off', title: '关闭雨窗', sub: '> rain off', score: 860 },
+                {
+                    mode: 'window',
+                    title: addonText('开启折射雨窗', 'Turn on rain window'),
+                    sub: '> rain window',
+                    score: 870,
+                },
+                { mode: 'off', title: addonText('关闭雨窗', 'Turn off rain window'), sub: '> rain off', score: 860 },
             ]
         for (const v of variants) {
             rows.push({
                 id: `cmd-rain-${v.mode}`,
                 title: v.title,
                 subtitle: v.sub,
-                tag: '雨窗',
+                tag: addonText('雨窗', 'Rain'),
                 score: v.score,
                 action: () => {
                     closeSpotlight()
@@ -788,24 +833,24 @@ function buildCommandRows(rawQuery: string): SpotlightRow[] {
             if (parsed) {
                 rows.push({
                     id: 'cmd-add-single',
-                    title: `添加链接：${parsed.title}`,
+                    title: addonText(`添加链接：${parsed.title}`, `Add link: ${parsed.title}`),
                     subtitle: parsed.url,
-                    tag: '添加',
+                    tag: addonText('添加', 'Add'),
                     score: 995,
                     action: () => {
                         closeSpotlight()
                         void quickLinks(undefined, { addLinks: [parsed] })
                         document.dispatchEvent(new CustomEvent('addon-group-command', { detail: { action: 'expand' } }))
-                        showAddonToast(`已添加：${parsed.title}`)
+                        showAddonToast(addonText(`已添加：${parsed.title}`, `Added: ${parsed.title}`))
                     },
                 })
             }
         }
         rows.push({
             id: 'cmd-add-bulk',
-            title: '批量添加快速链接',
-            subtitle: '> add · 支持多行粘贴网址与导入书签',
-            tag: '添加',
+            title: addonText('批量添加快速链接', 'Add / manage links'),
+            subtitle: addonText('> add · 支持多行粘贴网址与导入书签', '> add · paste URLs or import bookmarks'),
+            tag: addonText('添加', 'Add'),
             score: addMatch ? 920 : 845,
             action: () => {
                 closeSpotlight()
@@ -821,9 +866,9 @@ function buildCommandRows(rawQuery: string): SpotlightRow[] {
         if (!queryName) {
             rows.push({
                 id: 'cmd-group-collapse',
-                title: '折叠 / 展开链接分组',
-                subtitle: '> group · 零挤压隐藏当前组链接',
-                tag: '分组',
+                title: addonText('折叠 / 展开链接分组', 'Collapse / expand link group'),
+                subtitle: addonText('> group · 零挤压隐藏当前组链接', '> group · hides active group links smoothly'),
+                tag: addonText('分组', 'Group'),
                 score: 880,
                 action: () => {
                     closeSpotlight()
@@ -838,9 +883,9 @@ function buildCommandRows(rawQuery: string): SpotlightRow[] {
             if (hit.matched) {
                 rows.push({
                     id: `cmd-group-${name}`,
-                    title: `切换分组：${name}`,
-                    subtitle: '滑动胶囊切换，不挤压时钟与天气',
-                    tag: '分组',
+                    title: addonText(`切换分组：${name}`, `Switch group: ${name}`),
+                    subtitle: addonText('滑动胶囊切换，不挤压时钟与天气', 'Zero-squeeze sliding capsule switch'),
+                    tag: addonText('分组', 'Group'),
                     score: queryName ? hit.score + 200 : 835,
                     action: () => {
                         closeSpotlight()
@@ -855,18 +900,19 @@ function buildCommandRows(rawQuery: string): SpotlightRow[] {
 
     // > preset [id|label|pinyin]
     for (const { preset, score } of matchPresetCommands(rawQuery)) {
+        const label = addonText(preset.label, preset.labelEn)
         rows.push({
             id: `cmd-preset-${preset.id}`,
-            title: `声场预设：${preset.label}`,
+            title: addonText(`声场预设：${label}`, `Preset: ${label}`),
             subtitle: `> preset ${preset.id}`,
-            tag: '预设',
+            tag: addonText('预设', 'Preset'),
             score,
             action: () => {
                 closeSpotlight()
                 document.dispatchEvent(
                     new CustomEvent('addon-soundscape-command', { detail: { type: 'preset', value: preset.id } }),
                 )
-                showAddonToast(`已切换声场预设：${preset.label}`)
+                showAddonToast(addonText(`已切换声场预设：${label}`, `Preset: ${label}`))
             },
         })
     }
@@ -881,9 +927,9 @@ function buildCommandRows(rawQuery: string): SpotlightRow[] {
     }> = [
         {
             id: 'cmd-mute',
-            title: '静音 / 恢复环境音',
-            subtitle: 'mute · 淡出挂起或按上次预设恢复',
-            tag: '静音',
+            title: addonText('静音 / 恢复环境音', 'Mute / resume soundscape'),
+            subtitle: addonText('mute · 淡出挂起或按上次预设恢复', 'mute · fades out or resumes last preset'),
+            tag: addonText('静音', 'Mute'),
             kw: 'mute 静音 声音 关闭',
             run: () => {
                 closeSpotlight()
@@ -892,9 +938,9 @@ function buildCommandRows(rawQuery: string): SpotlightRow[] {
         },
         {
             id: 'cmd-soundscape',
-            title: '打开声场混音面板',
-            subtitle: 'sound · 预设音景、雨窗模式与专注伴音',
-            tag: '声场',
+            title: addonText('打开声场混音面板', 'Open soundscape mixer'),
+            subtitle: addonText('sound · 预设音景、雨窗模式与专注伴音', 'sound · presets, rain window & focus audio'),
+            tag: addonText('声场', 'Audio'),
             kw: 'sound soundscape audio mixer 声场 混音 音景',
             run: () => {
                 closeSpotlight()
@@ -903,9 +949,9 @@ function buildCommandRows(rawQuery: string): SpotlightRow[] {
         },
         {
             id: 'cmd-notes',
-            title: '打开 / 隐藏悬浮笔记',
-            subtitle: 'notes · 快速记录临时想法',
-            tag: '笔记',
+            title: addonText('打开 / 隐藏悬浮笔记', 'Toggle floating notes'),
+            subtitle: addonText('notes · 快速记录临时想法', 'notes · jot down quick thoughts'),
+            tag: addonText('笔记', 'Notes'),
             kw: 'notes memo 笔记',
             run: () => {
                 closeSpotlight()
@@ -914,21 +960,21 @@ function buildCommandRows(rawQuery: string): SpotlightRow[] {
         },
         {
             id: 'cmd-nextbg',
-            title: '切换下一张壁纸',
-            subtitle: '> nextbg · 刷新背景与 OKLCH 护眼',
-            tag: '壁纸',
+            title: addonText('切换下一张壁纸', 'Next wallpaper'),
+            subtitle: addonText('> nextbg · 刷新背景与 OKLCH 护眼', '> nextbg · refresh background & OKLCH guard'),
+            tag: addonText('壁纸', 'BG'),
             kw: 'nextbg background wallpaper 壁纸 切换',
             run: () => {
                 closeSpotlight()
                 void backgroundUpdate({ refresh: new Event('click') })
-                showAddonToast('正在切换背景壁纸')
+                showAddonToast(addonText('正在切换背景壁纸', 'Switching wallpaper'))
             },
         },
         {
             id: 'cmd-settings',
-            title: '打开偏好设置',
+            title: addonText('打开偏好设置', 'Open settings'),
             subtitle: '> settings',
-            tag: '设置',
+            tag: addonText('设置', 'Prefs'),
             kw: 'settings config pref 设置',
             run: () => {
                 closeSpotlight()
@@ -937,9 +983,9 @@ function buildCommandRows(rawQuery: string): SpotlightRow[] {
         },
         {
             id: 'cmd-dark',
-            title: '切换深色模式',
+            title: addonText('切换深色模式', 'Dark theme'),
             subtitle: '> dark',
-            tag: '主题',
+            tag: addonText('主题', 'Theme'),
             kw: 'dark theme 深色 暗色',
             run: () => {
                 closeSpotlight()
@@ -949,9 +995,9 @@ function buildCommandRows(rawQuery: string): SpotlightRow[] {
         },
         {
             id: 'cmd-light',
-            title: '切换浅色模式',
+            title: addonText('切换浅色模式', 'Light theme'),
             subtitle: '> light',
-            tag: '主题',
+            tag: addonText('主题', 'Theme'),
             kw: 'light theme 浅色 亮色',
             run: () => {
                 closeSpotlight()
@@ -961,9 +1007,9 @@ function buildCommandRows(rawQuery: string): SpotlightRow[] {
         },
         {
             id: 'cmd-system',
-            title: '外观跟随系统',
+            title: addonText('外观跟随系统', 'Follow system theme'),
             subtitle: '> system',
-            tag: '主题',
+            tag: addonText('主题', 'Theme'),
             kw: 'system auto 系统 自动',
             run: () => {
                 closeSpotlight()
@@ -996,7 +1042,7 @@ function buildRows(rawQuery: string): { badge: string; rows: SpotlightRow[] } {
     }
 
     if (trimmed.startsWith('>')) {
-        return { badge: '命令', rows: buildCommandRows(trimmed) }
+        return { badge: addonText('命令', 'Cmd'), rows: buildCommandRows(trimmed) }
     }
 
     const rows: SpotlightRow[] = []
@@ -1010,14 +1056,17 @@ function buildRows(rawQuery: string): { badge: string; rows: SpotlightRow[] } {
         const hit = siteSearchHits[i]
         rows.push({
             id: `site-search-${hit.link._id ?? hit.link.id ?? i}`,
-            title: `在 ${hit.label} 站内搜索 “${hit.searchTerm}”`,
+            title: addonText(
+                `在 ${hit.label} 站内搜索 “${hit.searchTerm}”`,
+                `Search ${hit.label} for "${hit.searchTerm}"`,
+            ),
             subtitle: hit.targetUrl,
-            tag: '站内搜',
+            tag: addonText('站内搜', 'Site'),
             score: 980 - i + Math.min(18, Math.round(hit.score / 80)),
             action: (newTab) => {
                 recordLinkFrecency(hit.link.url)
                 closeSpotlight()
-                navigateUrl(hit.targetUrl, newTab)
+                navigateUrl(hit.targetUrl, newTab || Boolean(cachedSearchbar?.newtab))
             },
         })
     }
@@ -1029,8 +1078,8 @@ function buildRows(rawQuery: string): { badge: string; rows: SpotlightRow[] } {
         rows.push({
             id: 'math-result',
             title: `= ${mathVal}`,
-            subtitle: '回车复制计算结果到剪贴板',
-            tag: '计算',
+            subtitle: addonText('回车复制计算结果到剪贴板', 'Press Enter to copy result'),
+            tag: addonText('计算', 'Math'),
             score: 999,
             action: async () => {
                 closeSpotlight()
@@ -1039,7 +1088,7 @@ function buildRows(rawQuery: string): { badge: string; rows: SpotlightRow[] } {
                 } catch {
                     // Clipboard may be restricted in headless contexts
                 }
-                showAddonToast(`已复制结果：${mathVal}`)
+                showAddonToast(addonText(`已复制结果：${mathVal}`, `Copied: ${mathVal}`))
             },
         })
     }
@@ -1049,7 +1098,7 @@ function buildRows(rawQuery: string): { badge: string; rows: SpotlightRow[] } {
             id: tab.id,
             title: tab.title,
             subtitle: tab.subtitle,
-            tag: '标签页',
+            tag: addonText('标签页', 'Tab'),
             score: tab.score,
             action: async () => {
                 closeSpotlight()
@@ -1065,12 +1114,12 @@ function buildRows(rawQuery: string): { badge: string; rows: SpotlightRow[] } {
             id: bm.id,
             title: bm.title,
             subtitle: bm.subtitle,
-            tag: '书签',
+            tag: addonText('书签', 'Bookmark'),
             score: bm.score + computeFrecencyBoost(cachedFrecency[bm.url]),
             action: (newTab) => {
                 recordLinkFrecency(bm.url)
                 closeSpotlight()
-                navigateUrl(bm.url, newTab)
+                navigateUrl(bm.url, newTab || cachedLinkNewTab)
             },
         })
     }
@@ -1083,12 +1132,12 @@ function buildRows(rawQuery: string): { badge: string; rows: SpotlightRow[] } {
                 id: `link-${link._id}`,
                 title: link.title || link.url,
                 subtitle: link.url,
-                tag: '链接',
+                tag: addonText('链接', 'Link'),
                 score: hit.score + 30 + frecencyBoost,
                 action: (newTab) => {
                     recordLinkFrecency(link.url)
                     closeSpotlight()
-                    navigateUrl(link.url, newTab)
+                    navigateUrl(link.url, newTab || cachedLinkNewTab)
                 },
             })
         }
@@ -1099,26 +1148,26 @@ function buildRows(rawQuery: string): { badge: string; rows: SpotlightRow[] } {
         const inferredTitle = inferTitleFromUrl(directUrl)
         rows.push({
             id: 'direct-url',
-            title: `访问 ${directUrl}`,
-            subtitle: '直接打开网址',
-            tag: '直达',
+            title: addonText(`访问 ${directUrl}`, `Open ${directUrl}`),
+            subtitle: addonText('直接打开网址', 'Navigate directly'),
+            tag: addonText('直达', 'URL'),
             score: 520,
             action: (newTab) => {
                 closeSpotlight()
-                navigateUrl(directUrl, newTab)
+                navigateUrl(directUrl, newTab || cachedLinkNewTab)
             },
         })
         rows.push({
             id: 'bookmark-direct-url',
-            title: `收藏到当前分组：${inferredTitle}`,
+            title: addonText(`收藏到当前分组：${inferredTitle}`, `Save to current group: ${inferredTitle}`),
             subtitle: directUrl,
-            tag: '收藏',
+            tag: addonText('收藏', 'Save'),
             score: 510,
             action: () => {
                 closeSpotlight()
                 void quickLinks(undefined, { addLinks: [{ title: inferredTitle, url: directUrl }] })
                 document.dispatchEvent(new CustomEvent('addon-group-command', { detail: { action: 'expand' } }))
-                showAddonToast(`已添加：${inferredTitle}`)
+                showAddonToast(addonText(`已添加：${inferredTitle}`, `Added: ${inferredTitle}`))
             },
         })
     }
@@ -1128,14 +1177,15 @@ function buildRows(rawQuery: string): { badge: string; rows: SpotlightRow[] } {
         id: 'fallback-search',
         title: fallback.title,
         subtitle: fallback.subtitle,
-        tag: '搜索',
+        tag: addonText('搜索', 'Search'),
         score: 100,
         action: (newTab) => {
+            const openNewTab = newTab || Boolean(cachedSearchbar?.newtab)
             closeSpotlight()
             if (fallback.useBrowserSearch) {
                 try {
                     ;(EXTENSION as typeof chrome).search.query({
-                        disposition: newTab ? 'NEW_TAB' : 'CURRENT_TAB',
+                        disposition: openNewTab ? 'NEW_TAB' : 'CURRENT_TAB',
                         text: trimmed,
                     })
                     return
@@ -1143,7 +1193,7 @@ function buildRows(rawQuery: string): { badge: string; rows: SpotlightRow[] } {
                     // Safe fallback if permission is unavailable at runtime
                 }
             }
-            navigateUrl(fallback.url ?? `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`, newTab)
+            navigateUrl(fallback.url ?? `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`, openNewTab)
         },
     })
 
@@ -1249,6 +1299,26 @@ function updateTeleportAuthChip(): void {
     tpAuthChipEl?.classList.toggle('hidden', !teleportNeedsAuth)
 }
 
+function syncStaticLabels(): void {
+    panelEl?.setAttribute('aria-label', addonText('Spotlight 命令中枢', 'Spotlight command hub'))
+    if (inputEl) {
+        inputEl.placeholder = addonText(
+            '搜网站、书签、算术，或 “bz 关键词” 站内搜…',
+            'Search sites, bookmarks, math, or "gh repo"…',
+        )
+        inputEl.setAttribute('aria-label', addonText('Spotlight 输入', 'Spotlight input'))
+    }
+    if (addChipEl) addChipEl.textContent = addonText('+ 添加链接', '+ Add links')
+    if (cmdChipEl) cmdChipEl.textContent = addonText('> 全部命令', '> Commands')
+    if (tpAuthChipEl) tpAuthChipEl.textContent = addonText('开启书签搜', 'Enable bookmarks')
+    if (kbdLegendEl) {
+        kbdLegendEl.textContent = addonText(
+            'Alt+Q 盲打 · ↑↓ 选 · Enter 确认',
+            'Alt+Q type · ↑↓ move · Enter open',
+        )
+    }
+}
+
 function ensureDom(): void {
     if (panelEl) return
 
@@ -1256,7 +1326,7 @@ function ensureDom(): void {
     panelEl.id = 'addon-spotlight'
     panelEl.setAttribute('role', 'dialog')
     panelEl.setAttribute('aria-modal', 'true')
-    panelEl.setAttribute('aria-label', 'Spotlight 命令中枢')
+    panelEl.setAttribute('aria-label', addonText('Spotlight 命令中枢', 'Spotlight command hub'))
 
     const head = document.createElement('div')
     head.className = 'addon-spot-head'
@@ -1293,17 +1363,16 @@ function ensureDom(): void {
     const addChip = document.createElement('button')
     addChip.type = 'button'
     addChip.className = 'addon-spot-chip'
-    addChip.textContent = '+ 添加链接'
     addChip.addEventListener('click', () => {
         closeSpotlight()
         openQuickAddDialog()
     })
+    addChipEl = addChip
     footer.appendChild(addChip)
 
     const cmdChip = document.createElement('button')
     cmdChip.type = 'button'
     cmdChip.className = 'addon-spot-chip'
-    cmdChip.textContent = '> 全部命令'
     cmdChip.addEventListener('click', () => {
         if (!inputEl) return
         inputEl.value = '> '
@@ -1313,12 +1382,12 @@ function ensureDom(): void {
         const len = inputEl.value.length
         inputEl.setSelectionRange(len, len)
     })
+    cmdChipEl = cmdChip
     footer.appendChild(cmdChip)
 
     tpAuthChipEl = document.createElement('button')
     tpAuthChipEl.type = 'button'
     tpAuthChipEl.className = 'addon-spot-chip hidden'
-    tpAuthChipEl.textContent = '开启书签搜'
     tpAuthChipEl.addEventListener('click', () => {
         triggerTeleportAuth()
     })
@@ -1326,11 +1395,17 @@ function ensureDom(): void {
 
     const kbdLegend = document.createElement('span')
     kbdLegend.className = 'addon-spot-kbd-hint'
-    kbdLegend.textContent = 'Alt+Q 盲打 · ↑↓ 选 · Enter 确认'
+    kbdLegendEl = kbdLegend
     footer.appendChild(kbdLegend)
 
     panelEl.append(head, listEl, footer)
     document.body.appendChild(panelEl)
+    syncStaticLabels()
+
+    document.addEventListener('addon-lang-changed', () => {
+        syncStaticLabels()
+        if (open) renderList()
+    })
 
     inputEl.addEventListener('input', () => {
         activeIndex = 0
@@ -1431,6 +1506,7 @@ export function openSpotlight(initialQuery = ''): void {
         cachedGroups = Array.isArray(sync.linkgroups?.groups) ? sync.linkgroups.groups : []
         cachedSearchbar = sync.searchbar
         cachedQuicklinksOn = sync.quicklinks !== false
+        cachedLinkNewTab = Boolean(sync.linknewtab)
         renderList()
     })
 

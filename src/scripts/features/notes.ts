@@ -29,6 +29,25 @@ export function notes(init?: Notes, event?: NotesEvent): void {
     }
 }
 
+export async function enableAndShowNotes(): Promise<void> {
+    const data = await storage.sync.get('notes')
+    if (!data?.notes) {
+        return
+    }
+    data.notes.on = true
+    storage.sync.set({ notes: data.notes })
+    if (!document.getElementById('pocket-editor')) {
+        initNotes(data.notes)
+    } else {
+        handleToggle(true)
+    }
+    const checkbox = document.getElementById('i_notes') as HTMLInputElement | null
+    if (checkbox) {
+        checkbox.checked = true
+    }
+    document.getElementById('notes_options')?.classList.add('shown')
+}
+
 async function updateNotes(event: NotesEvent): Promise<void> {
     const notes = (await storage.sync.get('notes'))?.notes
 

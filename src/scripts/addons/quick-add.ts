@@ -2,6 +2,7 @@ import { quickLinks } from '../features/links/index.ts'
 import { isElem, isLink } from '../features/links/helpers.ts'
 import { storage } from '../storage.ts'
 import { showAddonToast } from './addon-toast.ts'
+import { addonText } from './addon-i18n.ts'
 import type { LinkElem } from '../../types/shared.ts'
 
 export interface ParsedLinkInput {
@@ -9,15 +10,15 @@ export interface ParsedLinkInput {
     url: string
 }
 
-const QUICK_STARTERS: ReadonlyArray<ParsedLinkInput> = [
-    { title: '哔哩哔哩', url: 'https://www.bilibili.com/' },
-    { title: 'GitHub', url: 'https://github.com/' },
-    { title: '知乎', url: 'https://www.zhihu.com/' },
-    { title: 'YouTube', url: 'https://www.youtube.com/' },
-    { title: 'MDN', url: 'https://developer.mozilla.org/zh-CN/' },
-    { title: '豆瓣', url: 'https://www.douban.com/' },
-    { title: 'ChatGPT', url: 'https://chatgpt.com/' },
-    { title: '掘金', url: 'https://juejin.cn/' },
+const QUICK_STARTERS: ReadonlyArray<ParsedLinkInput & { titleEn: string }> = [
+    { title: '哔哩哔哩', titleEn: 'Bilibili', url: 'https://www.bilibili.com/' },
+    { title: 'GitHub', titleEn: 'GitHub', url: 'https://github.com/' },
+    { title: '知乎', titleEn: 'Zhihu', url: 'https://www.zhihu.com/' },
+    { title: 'YouTube', titleEn: 'YouTube', url: 'https://www.youtube.com/' },
+    { title: 'MDN', titleEn: 'MDN', url: 'https://developer.mozilla.org/zh-CN/' },
+    { title: '豆瓣', titleEn: 'Douban', url: 'https://www.douban.com/' },
+    { title: 'ChatGPT', titleEn: 'ChatGPT', url: 'https://chatgpt.com/' },
+    { title: '掘金', titleEn: 'Juejin', url: 'https://juejin.cn/' },
 ]
 
 const KNOWN_HOST_TITLES: Record<string, string> = {
@@ -172,6 +173,10 @@ let submitBtnEl: HTMLButtonElement | null = null
 let startersEl: HTMLDivElement | null = null
 let savedCountEl: HTMLSpanElement | null = null
 let savedListEl: HTMLDivElement | null = null
+let titleEl: HTMLElement | null = null
+let groupLabelEl: HTMLSpanElement | null = null
+let shortcutHintEl: HTMLSpanElement | null = null
+let importBtnEl: HTMLButtonElement | null = null
 let savedLinks: LinkElem[] = []
 let dialogOpen = false
 
@@ -197,13 +202,16 @@ function updateStarterStates(): void {
 
 function renderSavedLinks(): void {
     if (!savedCountEl || !savedListEl) return
-    savedCountEl.textContent = `已保存链接（${savedLinks.length}）`
+    savedCountEl.textContent = addonText(`已保存链接（${savedLinks.length}）`, `Saved links (${savedLinks.length})`)
     savedListEl.innerHTML = ''
 
     if (savedLinks.length === 0) {
         const empty = document.createElement('p')
         empty.className = 'addon-qa-saved-empty'
-        empty.textContent = '还没有链接，点上方常用推荐或粘贴网址即可快速开始'
+        empty.textContent = addonText(
+            '还没有链接，点上方常用推荐或粘贴网址即可快速开始',
+            'No links yet — pick a starter above or paste URLs',
+        )
         savedListEl.appendChild(empty)
         return
     }
@@ -230,9 +238,9 @@ function renderSavedLinks(): void {
         delBtn.type = 'button'
         delBtn.className = 'addon-qa-del'
         delBtn.textContent = '✕'
-        const displayName = name.textContent || '链接'
-        delBtn.setAttribute('aria-label', `删除 ${displayName}`)
-        delBtn.title = '删除'
+        const displayName = name.textContent || addonText('链接', 'link')
+        delBtn.setAttribute('aria-label', addonText(`删除 ${displayName}`, `Delete ${displayName}`))
+        delBtn.title = addonText('删除', 'Delete')
         delBtn.addEventListener('click', () => {
             if (delBtn.disabled) return
             delBtn.disabled = true
@@ -240,7 +248,7 @@ function renderSavedLinks(): void {
                 savedLinks = savedLinks.filter((item) => item._id !== link._id)
                 renderSavedLinks()
                 updateStarterStates()
-                showAddonToast(`已删除：${displayName}`)
+                showAddonToast(addonText(`已删除：${displayName}`, `Deleted: ${displayName}`))
             }).finally(() => {
                 delBtn.disabled = false
             })
@@ -255,15 +263,39 @@ function updatePreview(): ParsedLinkInput[] {
     const parsed = parseBulkLinks(textareaEl?.value ?? '')
     if (countEl) {
         countEl.textContent = parsed.length > 0
-            ? `已识别 ${parsed.length} 条链接`
-            : '每行一条：网址 / 标题 网址 / 标题 | 网址 / [标题](网址)'
+            ? addonText(`已识别 ${parsed.length} 条链接`, `${parsed.length} link(s) detected`)
+            : addonText(
+                '每行一条：网址 / 标题 网址 / 标题 | 网址 / [标题](网址)',
+                'One per line: URL / Title URL / Title | URL / [Title](URL)',
+            )
     }
     if (submitBtnEl) {
         submitBtnEl.disabled = parsed.length === 0
-        submitBtnEl.textContent = parsed.length > 0 ? `添加 ${parsed.length} 条` : '添加链接'
+        submitBtnEl.textContent = parsed.length > 0
+            ? addonText(`添加 ${parsed.length} 条`, `Add ${parsed.length}`)
+            : addonText('添加链接', 'Add links')
     }
     updateStarterStates()
     return parsed
+}
+
+function syncDialogLabels(): void {
+    dialogEl?.setAttribute('aria-label', addonText('批量添加快速链接', 'Add and manage links'))
+    if (titleEl) titleEl.textContent = addonText('添加与管理链接', 'Add & manage links')
+    if (groupLabelEl) groupLabelEl.textContent = addonText('目标分组', 'Target group')
+    if (shortcutHintEl) shortcutHintEl.textContent = addonText('Ctrl+Enter 提交', 'Ctrl+Enter to add')
+    if (importBtnEl) importBtnEl.textContent = addonText('从浏览器书签导入', 'Import bookmarks')
+    if (startersEl) {
+        const pills = startersEl.querySelectorAll<HTMLButtonElement>('.addon-qa-starter-pill')
+        pills.forEach((pill, idx) => {
+            const starter = QUICK_STARTERS[idx]
+            if (starter) {
+                pill.textContent = `+ ${addonText(starter.title, starter.titleEn)}`
+            }
+        })
+    }
+    updatePreview()
+    renderSavedLinks()
 }
 
 async function submitQuickAdd(): Promise<void> {
@@ -278,9 +310,10 @@ async function submitQuickAdd(): Promise<void> {
     document.dispatchEvent(new CustomEvent('addon-group-command', { detail: { action: 'expand' } }))
     const sync = await storage.sync.get('quicklinks')
     showAddonToast(
-        sync.quicklinks
-            ? `已添加 ${items.length} 个链接`
-            : `已添加 ${items.length} 个链接（可在 Spotlight 直接首拼搜索）`,
+        sync.quicklinks ? addonText(`已添加 ${items.length} 个链接`, `Added ${items.length} link(s)`) : addonText(
+            `已添加 ${items.length} 个链接（可在 Spotlight 直接首拼搜索）`,
+            `Added ${items.length} link(s) — searchable in Spotlight`,
+        ),
     )
 }
 
@@ -304,7 +337,8 @@ function ensureDom(): void {
     const header = document.createElement('div')
     header.className = 'addon-qa-head'
     const title = document.createElement('strong')
-    title.textContent = '添加与管理链接'
+    titleEl = title
+    title.textContent = addonText('添加与管理链接', 'Add & manage links')
     const closeBtn = document.createElement('button')
     closeBtn.type = 'button'
     closeBtn.className = 'addon-qa-close'
@@ -324,18 +358,24 @@ function ensureDom(): void {
         pill.type = 'button'
         pill.className = 'addon-qa-starter-pill'
         pill.dataset.url = starter.url
-        pill.textContent = `+ ${starter.title}`
+        const label = addonText(starter.title, starter.titleEn)
+        pill.textContent = `+ ${label}`
         pill.addEventListener('click', () => {
             if (!textareaEl) return
             const key = normalizeUrlKey(starter.url)
             const hasSaved = savedLinks.some((item) => normalizeUrlKey(item.url) === key)
             const hasQueued = parseBulkLinks(textareaEl.value).some((item) => normalizeUrlKey(item.url) === key)
+            const displayTitle = addonText(starter.title, starter.titleEn)
             if (hasSaved || hasQueued) {
-                showAddonToast(hasSaved ? `已保存：${starter.title}` : `已在输入框中：${starter.title}`)
+                showAddonToast(
+                    hasSaved
+                        ? addonText(`已保存：${displayTitle}`, `Already saved: ${displayTitle}`)
+                        : addonText(`已在输入框中：${displayTitle}`, `Already queued: ${displayTitle}`),
+                )
                 return
             }
             const prefix = textareaEl.value.trimEnd()
-            textareaEl.value = prefix ? `${prefix}\n${starter.title} ${starter.url}` : `${starter.title} ${starter.url}`
+            textareaEl.value = prefix ? `${prefix}\n${displayTitle} ${starter.url}` : `${displayTitle} ${starter.url}`
             updatePreview()
             textareaEl.focus({ preventScroll: true })
         })
@@ -345,7 +385,8 @@ function ensureDom(): void {
     groupRowEl = document.createElement('label')
     groupRowEl.className = 'addon-qa-group'
     const groupLabel = document.createElement('span')
-    groupLabel.textContent = '目标分组'
+    groupLabelEl = groupLabel
+    groupLabel.textContent = addonText('目标分组', 'Target group')
     groupSelectEl = document.createElement('select')
     groupSelectEl.id = 'addon-qa-group'
     groupRowEl.append(groupLabel, groupSelectEl)
@@ -385,7 +426,8 @@ function ensureDom(): void {
     countEl.className = 'addon-qa-count'
     const shortcutHint = document.createElement('span')
     shortcutHint.className = 'addon-qa-kbd'
-    shortcutHint.textContent = 'Ctrl+Enter 提交'
+    shortcutHintEl = shortcutHint
+    shortcutHint.textContent = addonText('Ctrl+Enter 提交', 'Ctrl+Enter to add')
     meta.append(countEl, shortcutHint)
 
     const actions = document.createElement('div')
@@ -393,14 +435,17 @@ function ensureDom(): void {
     const importBtn = document.createElement('button')
     importBtn.type = 'button'
     importBtn.className = 'addon-qa-secondary'
-    importBtn.textContent = '从浏览器书签导入'
+    importBtnEl = importBtn
+    importBtn.textContent = addonText('从浏览器书签导入', 'Import bookmarks')
     importBtn.addEventListener('click', () => {
         void import('../features/links/bookmarks.ts').then(async (mod) => {
             const ok = await mod.linksImport()
             if (ok) {
                 closeQuickAddDialog()
             } else {
-                showAddonToast('未授予书签权限，无法导入浏览器书签')
+                showAddonToast(
+                    addonText('未授予书签权限，无法导入浏览器书签', 'Bookmarks permission denied'),
+                )
             }
         })
     })
@@ -425,6 +470,9 @@ function ensureDom(): void {
 
     dialogEl.append(header, startersEl, groupRowEl, textareaEl, meta, actions, savedSection)
     document.body.append(backdropEl, dialogEl)
+    document.addEventListener('addon-lang-changed', () => {
+        syncDialogLabels()
+    })
 }
 
 export function openQuickAddDialog(initialText = ''): void {
@@ -439,7 +487,7 @@ export function openQuickAddDialog(initialText = ''): void {
     backdropEl.classList.add('is-open')
     dialogEl.classList.add('is-open')
     textareaEl.value = initialText
-    updatePreview()
+    syncDialogLabels()
 
     void storage.sync.get().then((sync) => {
         if (!groupRowEl || !groupSelectEl) {

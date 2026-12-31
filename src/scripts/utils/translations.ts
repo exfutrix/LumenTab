@@ -24,6 +24,7 @@ export async function setTranslationCache(language: string, local?: Local): Prom
     if (lang === 'en') {
         storage.local.remove('translations')
         trns = undefined
+        currentTrnsLang = 'en'
         return
     }
 

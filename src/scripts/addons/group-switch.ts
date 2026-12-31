@@ -2,6 +2,7 @@ import { initblocks } from '../features/links/index.ts'
 import { storage } from '../storage.ts'
 import { readAddonConfig, setGroupCollapsedPref } from './addon-store.ts'
 import { showAddonToast } from './addon-toast.ts'
+import { addonText } from './addon-i18n.ts'
 
 import type { Sync } from '../../types/sync.ts'
 
@@ -80,10 +81,17 @@ queueMicrotask(() => {
     ensureCapsule(domlinkmini)
     bindGroupSwitch(domlinkmini)
     document.addEventListener('addon-group-command', onGroupCommand)
-    watchLinks(domlinkblocks)
-    storage.sync.get().then((data) => {
-        mouseWheelOnGroups = data.advanced.mouseWheelOnGroups
+    document.addEventListener('addon-lang-changed', () => {
+        applyCollapsedState()
     })
+    watchLinks(domlinkblocks)
+    refreshWheelSetting()
+    globalThis.addEventListener('storage', refreshWheelSetting)
+    if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+        chrome.storage.onChanged.addListener(() => {
+            refreshWheelSetting()
+        })
+    }
     waitForLinks().then(() => {
         ready = true
         applyCollapsedState()
@@ -289,6 +297,12 @@ async function applySelectedGroup(button: HTMLButtonElement, gen: number): Promi
     moveCapsule(true)
 }
 
+function refreshWheelSetting(): void {
+    void storage.sync.get().then((data) => {
+        mouseWheelOnGroups = data.advanced?.mouseWheelOnGroups ?? true
+    })
+}
+
 function toggleCollapsed(): void {
     if (!domlinkblocks?.classList.contains('with-groups')) {
         return
@@ -300,7 +314,12 @@ function toggleCollapsed(): void {
             setCollapsed(false)
             applyCollapsedState()
         }
-        showAddonToast('当前分组暂无链接，点右上角搜索或按 Ctrl+K 可添加')
+        showAddonToast(
+            addonText(
+                '当前分组暂无链接，点右上角搜索或按 Ctrl+K 可添加',
+                'No links in this group yet — press Ctrl+K or click search to add',
+            ),
+        )
         return
     }
 
@@ -329,7 +348,9 @@ function applyCollapsedState(): void {
     const selected = domlinkmini?.querySelector<HTMLButtonElement>('.link-title.selected-group')
     if (selected) {
         selected.setAttribute('aria-expanded', shouldCollapse ? 'false' : 'true')
-        selected.title = shouldCollapse ? '点击展开链接' : '点击折叠链接'
+        selected.title = shouldCollapse
+            ? addonText('点击展开链接', 'Click to expand links')
+            : addonText('点击折叠链接', 'Click to collapse links')
     }
 }
 

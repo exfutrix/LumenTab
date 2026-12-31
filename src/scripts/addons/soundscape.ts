@@ -9,6 +9,7 @@ import {
 import { getRainStatus, mountRainScene, type RainDensity, type RainMode, setRainScene } from './rain-window.ts'
 import { readAddonConfig, setSoundscapePrefs, type SoundscapePrefs } from './addon-store.ts'
 import { showAddonToast } from './addon-toast.ts'
+import { addonText } from './addon-i18n.ts'
 import {
     createEmptyTracks,
     DEFAULT_POMODORO_AUTO_AUDIO,
@@ -25,18 +26,18 @@ export function sliderPercentToVolume(pct: number): number {
     return Math.min(1, pct / 100)
 }
 
-const SOUND_LIST: Array<{ id: SoundId; label: string }> = [
-    { id: 'river', label: '河流' },
-    { id: 'waves', label: '波浪' },
-    { id: 'campfire', label: '篝火' },
-    { id: 'droplets', label: '水滴' },
-    { id: 'jungle', label: '丛林' },
-    { id: 'light-rain', label: '小雨' },
-    { id: 'rain-on-leaves', label: '雨打树叶' },
+const SOUND_LIST: Array<{ id: SoundId; label: string; labelEn: string }> = [
+    { id: 'river', label: '河流', labelEn: 'River' },
+    { id: 'waves', label: '波浪', labelEn: 'Waves' },
+    { id: 'campfire', label: '篝火', labelEn: 'Campfire' },
+    { id: 'droplets', label: '水滴', labelEn: 'Droplets' },
+    { id: 'jungle', label: '丛林', labelEn: 'Jungle' },
+    { id: 'light-rain', label: '小雨', labelEn: 'Light rain' },
+    { id: 'rain-on-leaves', label: '雨打树叶', labelEn: 'Leaf rain' },
 ]
-const RAIN_MODES: Array<{ id: RainMode; label: string }> = [
-    { id: 'off', label: '关' },
-    { id: 'window', label: '雨窗' },
+const RAIN_MODES: Array<{ id: RainMode; label: string; labelEn: string }> = [
+    { id: 'off', label: '关', labelEn: 'Off' },
+    { id: 'window', label: '雨窗', labelEn: 'Rain window' },
 ]
 
 const prefs = readPrefs()
@@ -89,7 +90,7 @@ export function runSoundscapeCommand(type: string, value?: string): void {
             autoStartedByPomodoro = false
             pauseAll()
             syncChrome()
-            showAddonToast('环境音已静音')
+            showAddonToast(addonText('环境音已静音', 'Soundscape muted'))
             return
         }
         if (!hasConfiguredTracks()) {
@@ -106,7 +107,11 @@ export function runSoundscapeCommand(type: string, value?: string): void {
             audioStarting = false
             playing = ok
             syncChrome()
-            showAddonToast(ok ? '已恢复环境音' : '暂无可播放的环境音')
+            showAddonToast(
+                ok
+                    ? addonText('已恢复环境音', 'Soundscape resumed')
+                    : addonText('暂无可播放的环境音', 'No audio tracks available'),
+            )
         })
         return
     }
@@ -122,7 +127,11 @@ export function runSoundscapeCommand(type: string, value?: string): void {
         if (panelOpen) {
             placePanel()
         }
-        showAddonToast(prefs.rainMode === 'window' ? '已开启雨窗' : '已关闭雨窗')
+        showAddonToast(
+            prefs.rainMode === 'window'
+                ? addonText('已开启雨窗', 'Rain window on')
+                : addonText('已关闭雨窗', 'Rain window off'),
+        )
         return
     }
     if (type === 'rain' && (value === 'off' || value === 'window')) {
@@ -179,8 +188,8 @@ function mountSoundscape(): void {
         button.type = 'button'
         button.id = 'addon-soundscape-toggle'
         button.className = 'is-available'
-        button.title = '声场面板'
-        button.setAttribute('aria-label', '声场')
+        button.title = addonText('声场面板', 'Soundscape mixer')
+        button.setAttribute('aria-label', addonText('声场', 'Soundscape'))
         button.setAttribute('aria-expanded', 'false')
         button.innerHTML =
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.2v5.6h3.1L12 18.4V5.6L7.6 9.2H4.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M15.2 9.1a3.4 3.4 0 0 1 0 5.8M17.6 7a6.2 6.2 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>'
@@ -292,6 +301,15 @@ function mountSoundscape(): void {
         setPanelOpen(false)
     })
 
+    document.addEventListener('addon-lang-changed', () => {
+        panel.setAttribute('aria-label', addonText('声场混音', 'Soundscape mixer'))
+        panel.innerHTML = renderPanel()
+        syncChrome()
+        if (panelOpen) {
+            placePanel()
+        }
+    })
+
     globalThis.addEventListener('resize', () => {
         if (panelOpen) {
             placePanel()
@@ -311,7 +329,7 @@ function renderPanel(): string {
         const pct = Math.round((prefs.tracks[sound.id] ?? 0) * 100)
         return `
             <label class="addon-soundscape-row${pct > 0 ? ' is-active' : ''}">
-                <span>${sound.label}</span>
+                <span>${addonText(sound.label, sound.labelEn)}</span>
                 <input type="range" min="0" max="100" step="1" value="${pct}" data-track="${sound.id}" style="--pct:${pct}%" />
                 <em>${pct}%</em>
             </label>
@@ -319,38 +337,42 @@ function renderPanel(): string {
     }).join('')
 
     const modes = RAIN_MODES.map((item) => {
-        return `<button type="button" role="radio" data-rain-mode="${item.id}">${item.label}</button>`
+        return `<button type="button" role="radio" data-rain-mode="${item.id}">${
+            addonText(item.label, item.labelEn)
+        }</button>`
     }).join('')
 
     const presets = SOUNDSCAPE_PRESETS.map((preset) => {
-        return `<button type="button" class="addon-preset-pill" data-preset-id="${preset.id}">${preset.label}</button>`
+        return `<button type="button" class="addon-preset-pill" data-preset-id="${preset.id}">${
+            addonText(preset.label, preset.labelEn)
+        }</button>`
     }).join('')
 
     return `
         <header>
-            <strong>声场</strong>
+            <strong>${addonText('声场', 'Soundscape')}</strong>
             <div class="addon-soundscape-actions">
-                <button type="button" id="addon-soundscape-master">播放</button>
+                <button type="button" id="addon-soundscape-master">${addonText('播放', 'Play')}</button>
             </div>
         </header>
-        <div class="addon-soundscape-presets" role="group" aria-label="一键音景预设">
+        <div class="addon-soundscape-presets" role="group" aria-label="${addonText('一键音景预设', 'Presets')}">
             ${presets}
         </div>
         <div class="addon-rain-block">
-            <div class="addon-rain-mode" role="radiogroup" aria-label="雨景">
+            <div class="addon-rain-mode" role="radiogroup" aria-label="${addonText('雨景', 'Rain window')}">
                 <span class="addon-rain-capsule" aria-hidden="true"></span>
                 ${modes}
             </div>
-            <div class="addon-rain-density" role="radiogroup" aria-label="雨量">
+            <div class="addon-rain-density" role="radiogroup" aria-label="${addonText('雨量', 'Rain density')}">
                 <span class="addon-rain-capsule" aria-hidden="true"></span>
-                <button type="button" role="radio" data-rain-density="light">小雨</button>
-                <button type="button" role="radio" data-rain-density="heavy">大雨</button>
+                <button type="button" role="radio" data-rain-density="light">${addonText('小雨', 'Light')}</button>
+                <button type="button" role="radio" data-rain-density="heavy">${addonText('大雨', 'Heavy')}</button>
             </div>
             <p class="addon-rain-status"></p>
         </div>
         <div class="addon-soundscape-rows">${rows}</div>
         <label class="addon-soundscape-auto">
-            <span>专注自动伴音</span>
+            <span>${addonText('专注自动伴音', 'Auto-play in Focus')}</span>
             <input type="checkbox" class="switch" id="addon-pomodoro-audio-toggle" ${
         prefs.pomodoroAutoAudio ? 'checked' : ''
     } />
@@ -513,7 +535,7 @@ function syncChrome(): void {
 
     button?.classList.toggle('is-playing', playing)
     if (master instanceof HTMLButtonElement) {
-        master.textContent = playing ? '静音' : '播放'
+        master.textContent = playing ? addonText('静音', 'Mute') : addonText('播放', 'Play')
         master.disabled = !playing && !hasConfiguredTracks()
     }
 

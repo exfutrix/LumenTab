@@ -1,4 +1,5 @@
 import { readAddonConfig } from './addon-store.ts'
+import { addonText } from './addon-i18n.ts'
 
 type SoundscapeModule = typeof import('./soundscape.ts')
 
@@ -42,12 +43,17 @@ function mountSoundscapeButton(): void {
     button.type = 'button'
     button.id = 'addon-soundscape-toggle'
     button.className = 'is-available'
-    button.title = '声场面板'
-    button.setAttribute('aria-label', '声场')
+    button.title = addonText('声场面板', 'Soundscape mixer')
+    button.setAttribute('aria-label', addonText('声场', 'Soundscape'))
     button.setAttribute('aria-expanded', 'false')
     button.innerHTML =
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.2v5.6h3.1L12 18.4V5.6L7.6 9.2H4.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M15.2 9.1a3.4 3.4 0 0 1 0 5.8M17.6 7a6.2 6.2 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>'
     dock.appendChild(button)
+
+    document.addEventListener('addon-lang-changed', () => {
+        button.title = addonText('声场面板', 'Soundscape mixer')
+        button.setAttribute('aria-label', addonText('声场', 'Soundscape'))
+    })
 
     button.addEventListener('click', () => {
         void loadSoundscape().then((mod) => mod.toggleSoundscapePanel())

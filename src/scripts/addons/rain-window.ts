@@ -3,6 +3,7 @@ import type RaindropFX from './vendor/raindrop-fx/index.js'
 // @ts-types="./vendor/raindrop-fx/index.d.ts"
 import type { RaindropFxOptions } from './vendor/raindrop-fx/index.js'
 import { mountRainCanvas, setRainActive } from './rain-canvas.ts'
+import { addonText } from './addon-i18n.ts'
 
 export type RainMode = 'off' | 'window'
 export type RainDensity = 'light' | 'heavy'
@@ -357,7 +358,9 @@ async function syncRainScene(): Promise<void> {
         clearWallpaperWaitTimer()
         stopWindow()
         setRainActive(false)
-        publishStatus(reducedMotion && wantsRain ? '已按减少动态关闭雨效' : '')
+        publishStatus(
+            reducedMotion && wantsRain ? addonText('已按减少动态关闭雨效', 'Rain paused for reduced motion') : '',
+        )
         return
     }
 
@@ -376,7 +379,7 @@ async function syncRainScene(): Promise<void> {
                 if (shouldShowRain() && !reducedMotion && !windowBroken && wallpaperPending()) {
                     stopWindow()
                     setRainActive(true, preset.fallbackIntensity)
-                    publishStatus('壁纸加载超时，已用细雨')
+                    publishStatus(addonText('壁纸加载超时，已用细雨', 'Wallpaper timed out, using light rain'))
                 }
             }, WALLPAPER_WAIT_MS)
         }
@@ -392,7 +395,7 @@ async function syncRainScene(): Promise<void> {
     if (windowReady) {
         setRainActive(false)
         if (perfState.tier === 1) {
-            publishStatus('已自动降画质以保持流畅')
+            publishStatus(addonText('已自动降画质以保持流畅', 'Lowered quality for smooth FPS'))
         } else {
             publishStatus('')
         }
@@ -401,7 +404,11 @@ async function syncRainScene(): Promise<void> {
 
     stopWindow()
     setRainActive(true, preset.fallbackIntensity)
-    publishStatus(perfState.tier >= 2 ? '检测到掉帧，已回退省电细雨' : '当前壁纸无法折射，已用细雨')
+    publishStatus(
+        perfState.tier >= 2
+            ? addonText('检测到掉帧，已回退省电细雨', 'Frame drops detected, switched to 2D rain')
+            : addonText('当前壁纸无法折射，已用细雨', 'Refraction unavailable, using 2D rain'),
+    )
 }
 
 function shouldShowRain(): boolean {
@@ -641,7 +648,7 @@ function renderFrame(now: number): void {
     lastFrame = now
     const downgraded = stepRainPerfState(perfState, elapsed, now, throttled, ACTIVE_FRAME_MS)
     if (downgraded === 1) {
-        publishStatus('已自动降画质以保持流畅')
+        publishStatus(addonText('已自动降画质以保持流畅', 'Lowered quality for smooth FPS'))
         scheduleRefresh()
     } else if (downgraded === 2) {
         dropWindow()

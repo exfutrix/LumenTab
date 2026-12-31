@@ -48,6 +48,7 @@ import { stringify } from '../../src/scripts/utils/stringify.ts'
 import { resolveLauncherKey, shouldFocusCleanPage } from '../../src/scripts/addons/widgets-overlay.ts'
 import { setTranslationCache, tradThis, traduction } from '../../src/scripts/utils/translations.ts'
 import { PROVIDERS } from '../../src/scripts/features/backgrounds/providers.ts'
+import { addonText } from '../../src/scripts/addons/addon-i18n.ts'
 import type { Local } from '../../src/types/local.ts'
 
 Deno.test('Spotlight safe math evaluator computes expressions without eval', () => {
@@ -653,4 +654,34 @@ Deno.test('Offline wallpaper fallback and CORS-safe OKLCH probe handle tainted U
         globalThis.Image = origImage
         HTMLCanvasElement.prototype.getContext = origGetContext
     }
+})
+
+Deno.test('Compatibility: addon i18n follows zh/en and settings keep only Spotlight search options', async () => {
+    const prevLang = document.documentElement.lang
+    try {
+        await setTranslationCache('en')
+        document.documentElement.lang = 'en'
+        assertEquals(addonText('中文', 'English'), 'English')
+        assertEquals(resolveFallbackSearch('deno', { engine: 'bing' }, false).title.includes('Search Bing'), true)
+        assertEquals(matchDirectCommands('focus 45')[0]?.title.includes('45-min'), true)
+
+        await setTranslationCache('zh-CN', {
+            translations: { lang: 'zh-CN' },
+        } as unknown as Local)
+        document.documentElement.lang = 'zh-CN'
+        assertEquals(addonText('中文', 'English'), '中文')
+        assertEquals(resolveFallbackSearch('deno', { engine: 'bing' }, false).title.includes('在 Bing 搜索'), true)
+        assertEquals(matchDirectCommands('focus 45')[0]?.title.includes('45 分钟'), true)
+    } finally {
+        await setTranslationCache('en')
+        document.documentElement.lang = prevLang
+    }
+
+    const settingsHtml = await Deno.readTextFile(new URL('../../src/settings.html', import.meta.url))
+    assertEquals(settingsHtml.includes('id="i_sbengine"'), true)
+    assertEquals(settingsHtml.includes('id="i_sbrequest"'), true)
+    assertEquals(settingsHtml.includes('id="i_sbnewtab"'), true)
+    assertEquals(settingsHtml.includes('id="i_sb"'), false)
+    assertEquals(settingsHtml.includes('id="i_sbsuggestions"'), false)
+    assertEquals(settingsHtml.includes('id="i_sbplaceholder"'), false)
 })

@@ -216,9 +216,6 @@ function initOptionsValues(data: Sync, local: Local): void {
     setInput('i_notes-opacity', opacityFromHex(data.notes?.background ?? '#fff2'))
     setInput('i_notesalign', data.notes?.align || 'left')
     setInput('i_sbengine', data.searchbar?.engine || 'google')
-    setInput('i_sbplaceholder', data.searchbar?.placeholder || '')
-    setInput('i_sb-opacity', opacityFromHex(data.searchbar?.background ?? '#fff2'))
-    setInput('i_sbwidth', data.searchbar?.width ?? 30)
     setInput('i_sbrequest', data.searchbar?.request || '')
     setInput('i_qtfreq', data.quotes?.frequency || 'day')
     setInput('i_qttype', data.quotes?.type || 'classic')
@@ -271,13 +268,11 @@ function initOptionsValues(data: Sync, local: Local): void {
     setCheckbox('i_show_unit', data.weather.show_unit ?? false)
     setCheckbox('i_greethide', !data.hide?.greetings)
     setCheckbox('i_notes', data.notes?.on ?? false)
-    setCheckbox('i_sb', data.searchbar?.on ?? false)
     setCheckbox('i_quotes', data.quotes?.on ?? false)
     setCheckbox('i_pomodoro', data.pomodoro?.on ?? false)
     setCheckbox('i_pmdr_sound', data.pomodoro?.sound ?? true)
     setCheckbox('i_ampm', data.clock?.ampm ?? false)
     setCheckbox('i_ampm-label', data.clock?.ampmlabel ?? false)
-    setCheckbox('i_sbsuggestions', data.searchbar?.suggestions ?? true)
     setCheckbox('i_sbnewtab', data.searchbar?.newtab ?? false)
     setCheckbox('i_qtauthor', data.quotes?.author ?? false)
 
@@ -286,7 +281,6 @@ function initOptionsValues(data: Sync, local: Local): void {
     colorInput('font-color', data.font.color)
 
     paramId('i_notes-shade')?.classList.toggle('on', (data.notes?.background ?? '#fff').includes('#000'))
-    paramId('i_sb-shade')?.classList.toggle('on', (data.searchbar?.background ?? '#fff').includes('#000'))
     paramId('i_analog-border-shade')?.classList.toggle('on', (data.analogstyle?.border ?? '#fff').includes('#000'))
     paramId('i_analog-background-shade')?.classList.toggle(
         'on',
@@ -334,7 +328,6 @@ function initOptionsValues(data: Sync, local: Local): void {
     toggleSettingsDropdown('main_options', data.main)
     toggleSettingsDropdown('pomodoro_options', data.pomodoro.on)
     toggleSettingsDropdown('notes_options', data.notes?.on ?? false)
-    toggleSettingsDropdown('searchbar_options', data.searchbar?.on)
     toggleSettingsDropdown('quotes_options', data.quotes?.on)
 
     // Page layout
@@ -831,27 +824,10 @@ function initOptionsEvents(): void {
         notes(undefined, { background: true })
     })
 
-    // Searchbar
-
-    onclickdown(paramId('i_sb'), (_, target) => {
-        moveElements(undefined, { widget: ['searchbar', target.checked] })
-        getPermissions('search')
-    })
+    // Search (owned by Spotlight)
 
     paramId('i_sbengine').addEventListener('change', function (this: HTMLInputElement): void {
         searchbar(undefined, { engine: this.value })
-    })
-
-    paramId('i_sb-opacity').addEventListener('input', function (this: HTMLInputElement): void {
-        searchbar(undefined, { background: true })
-    })
-
-    paramId('i_sb-shade').addEventListener('click', () => {
-        searchbar(undefined, { background: true })
-    })
-
-    paramId('i_sbwidth').addEventListener('input', function (this: HTMLInputElement): void {
-        searchbar(undefined, { width: this.value })
     })
 
     paramId('f_sbrequest').addEventListener('submit', function (this, event: SubmitEvent): void {
@@ -861,18 +837,6 @@ function initOptionsEvents(): void {
 
     onclickdown(paramId('i_sbnewtab'), (_, target) => {
         searchbar(undefined, { newtab: target.checked })
-    })
-
-    onclickdown(paramId('i_sbsuggestions'), (_, target) => {
-        searchbar(undefined, { suggestions: target.checked })
-    })
-
-    paramId('i_sbplaceholder').addEventListener('keyup', function (): void {
-        searchbar(undefined, { placeholder: this.value })
-    })
-
-    paramId('i_sbplaceholder').addEventListener('change', () => {
-        paramId('i_sbplaceholder').blur()
     })
 
     // Quotes
@@ -1217,7 +1181,6 @@ function translatePlaceholders(): void {
         ['i_greetnight', 'Good night'],
         ['i_tabtitle', 'New tab'],
         ['i_sbrequest', 'Search query: %s'],
-        ['i_sbplaceholder', 'Search'],
         ['css-editor-textarea', 'Type in your custom CSS'],
         ['i_importtext', 'or paste as text'],
         ['i_addlink-title', 'Title'],
@@ -1271,6 +1234,7 @@ async function switchLangs(nextLang: Langs): Promise<void> {
     translatePlaceholders()
     translateAriaLabels('all')
     setModeGlider()
+    document.dispatchEvent(new CustomEvent('addon-lang-changed', { detail: { lang: nextLang } }))
 }
 
 function showall(val: boolean, event: boolean): void {

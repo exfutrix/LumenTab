@@ -1,6 +1,8 @@
 import { isTypingTarget } from '../features/links/helpers.ts'
 import { pomodoro, startPomodoroFocus } from '../features/pomodoro.ts'
+import { enableAndShowNotes } from '../features/notes.ts'
 import { recordLinkFrecency } from './addon-store.ts'
+import { addonText } from './addon-i18n.ts'
 
 export type LauncherKeyResult =
     | { action: 'open'; seed: string }
@@ -176,7 +178,30 @@ function mountDock(): void {
     }
 }
 
+function syncDockLabels(): void {
+    const searchBtn = document.getElementById('addon-search-toggle')
+    if (searchBtn) {
+        searchBtn.title = addonText('Spotlight (直接打字或按 /)', 'Spotlight (type anywhere or /)')
+        searchBtn.setAttribute('aria-label', 'Spotlight')
+    }
+    const pmdrBtn = document.getElementById('addon-pomodoro-toggle')
+    if (pmdrBtn) {
+        pmdrBtn.title = addonText('番茄钟专注', 'Pomodoro focus')
+        pmdrBtn.setAttribute('aria-label', addonText('番茄钟', 'Pomodoro'))
+    }
+    const notesBtn = document.getElementById('addon-notes-toggle')
+    if (notesBtn) {
+        notesBtn.title = addonText('悬浮笔记', 'Floating notes')
+        notesBtn.setAttribute('aria-label', addonText('笔记', 'Notes'))
+    }
+}
+
 function bindWidgetControls(): void {
+    syncDockLabels()
+    document.addEventListener('addon-lang-changed', () => {
+        syncDockLabels()
+    })
+
     document.getElementById('addon-notes-toggle')?.addEventListener('click', () => {
         setNotesOpen(!notesOpen)
     })
@@ -211,6 +236,13 @@ function bindWidgetControls(): void {
     })
 
     document.addEventListener('addon-notes-command', () => {
+        if (!notesOpen && notesContainer?.classList.contains('hidden')) {
+            void enableAndShowNotes().then(() => {
+                syncWidgetChrome()
+                setNotesOpen(true)
+            })
+            return
+        }
         setNotesOpen(!notesOpen)
     })
 
