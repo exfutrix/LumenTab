@@ -376,17 +376,29 @@ function placePanel(): void {
 
     const pad = 12
     const gap = 10
-    const btn = button.getBoundingClientRect()
-    const width = Math.min(panel.offsetWidth || 320, globalThis.innerWidth - pad * 2)
-    const height = Math.min(panel.offsetHeight || 420, globalThis.innerHeight - pad * 2)
-    const left = clamp(btn.right - width, pad, globalThis.innerWidth - width - pad)
-    const spaceAbove = btn.top - pad
-    const spaceBelow = globalThis.innerHeight - btn.bottom - pad
-    const openUp = spaceAbove >= height || spaceAbove > spaceBelow
-    const rawTop = openUp ? btn.top - height - gap : btn.bottom + gap
-    const top = clamp(rawTop, pad, globalThis.innerHeight - height - pad)
+    // Read layout geometry so :active scale(0.92) on the dock button never shifts the anchor
+    const dock = button.offsetParent instanceof HTMLElement ? button.offsetParent : null
+    const btnLeft = (dock ? dock.offsetLeft : 0) + button.offsetLeft
+    const btnTop = (dock ? dock.offsetTop : 0) + button.offsetTop
+    const btnRight = btnLeft + button.offsetWidth
+    const btnBottom = btnTop + button.offsetHeight
 
-    panel.style.width = `${width}px`
+    const width = panel.offsetWidth || 344
+    const left = clamp(btnRight - width, pad, globalThis.innerWidth - width - pad)
+    const spaceAbove = btnTop - pad
+    const spaceBelow = globalThis.innerHeight - btnBottom - pad
+    const openUp = spaceAbove > spaceBelow
+    let top: number
+
+    if (openUp) {
+        panel.style.maxHeight = `${Math.max(200, spaceAbove - gap)}px`
+        const height = panel.offsetHeight
+        top = Math.max(pad, btnTop - height - gap)
+    } else {
+        top = btnBottom + gap
+        panel.style.maxHeight = `${Math.max(200, globalThis.innerHeight - top - pad)}px`
+    }
+
     panel.style.left = `${Math.round(left)}px`
     panel.style.top = `${Math.round(top)}px`
     panel.dataset.placement = openUp ? 'up' : 'down'
@@ -580,10 +592,14 @@ function placeRainCapsule(): void {
             continue
         }
 
+        const isInitial = !capsule.classList.contains('is-ready')
         capsule.style.width = `${selected.offsetWidth}px`
         capsule.style.height = `${selected.offsetHeight}px`
         capsule.style.transform = `translate3d(${selected.offsetLeft}px, ${selected.offsetTop}px, 0)`
-        capsule.classList.add('is-ready')
+        if (isInitial) {
+            void capsule.offsetWidth
+            capsule.classList.add('is-ready')
+        }
     }
 }
 
