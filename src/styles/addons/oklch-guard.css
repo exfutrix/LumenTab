@@ -46,9 +46,10 @@ html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #credit-containe
     text-shadow: 0 1px 10px rgb(255 255 255 / 0.55);
 }
 
-html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #show-settings,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #show-settings:not(.shown) button,
 html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #addon-widget-dock button,
 html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #link-mini .addon-group-pill,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #link-mini .add-group,
 html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #addon-first-run-hint {
     color: #1a1d24;
     background: rgb(15 23 42 / 0.08);
@@ -60,6 +61,10 @@ html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #show-settings s
 html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #addon-widget-dock button svg {
     color: #1a1d24;
     filter: none;
+}
+
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #show-settings:not(.shown) svg path {
+    fill: #1a1d24;
 }
 
 html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #link-mini .addon-group-capsule {

@@ -106,7 +106,7 @@ html[data-theme='light'] #show-settings.shown svg path {
 }
 
 /* Settings drawer (z-index: 3) covers the dock when open */
-body:has(#settings.shown) #addon-widget-dock {
+body.addon-settings-open #addon-widget-dock {
     z-index: 2;
     opacity: 0;
     visibility: hidden;

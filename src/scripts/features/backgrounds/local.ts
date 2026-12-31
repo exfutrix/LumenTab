@@ -36,12 +36,14 @@ let currentVideoLooper: VideoLooper
 // Update
 
 export async function addLocalBackgrounds(filelist: FileList | File[], local: Local): Promise<void> {
+    const uploadInput = document.querySelector<HTMLInputElement>('#i_background-upload')
     try {
         const thumbnailsContainer = document.getElementById('thumbnails-container')
         const filesData: Record<string, LocalFileData> = {}
         const newfiles: File[] = []
         const newids: string[] = []
-        let thumbnail: HTMLElement | undefined
+        const appliedIds: string[] = []
+        let lastThumbnail: HTMLElement | undefined
 
         if (filelist.length === 0) {
             return
@@ -49,13 +51,11 @@ export async function addLocalBackgrounds(filelist: FileList | File[], local: Lo
 
         local.backgroundFiles = local.backgroundFiles ?? {}
 
-        // 1. Add empty thumbnails
+        // 1. Deduplicate files before decoding and persisting
 
         for (const file of filelist) {
             const infosString = file.size.toString() + file.name + file.lastModified.toString()
             const hashString = hashcode(infosString).toString()
-
-            // Skip files already saved, and same file selected twice
 
             if (local.backgroundFiles[hashString] || newids.includes(hashString)) {
                 continue
@@ -63,26 +63,14 @@ export async function addLocalBackgrounds(filelist: FileList | File[], local: Lo
 
             newfiles.push(file)
             newids.push(hashString)
-
-            thumbnail = createThumbnail(hashString)
-            thumbnailsContainer?.appendChild(thumbnail)
-            thumbnailSelectionObserver?.observe(thumbnail, { attributes: true })
         }
 
-        if (thumbnailsContainer) {
-            const idsAmount = Object.keys(local.backgroundFiles).length + newids.length
-            const columnsAmount = Math.min(idsAmount, 5).toString()
-            thumbnailsContainer.style.setProperty('--thumbnails-columns', columnsAmount)
-        }
-
-        // 2. Compress files for background & thumbnail use
+        // 2. Decode, validate, and compress files before adding thumbnails or storing
 
         for (let i = 0; i < newids.length; i++) {
             const file = newfiles[i]
             const id = newids[i]
             const format = file.type.includes('video') ? 'video' : 'image'
-
-            // 2a. This finds a reasonable resolution for compression
 
             const isLandscape = (globalThis.screen?.orientation?.type ?? 'landscape-primary') === 'landscape-primary'
             const long = isLandscape ? globalThis.screen.width : globalThis.screen.height
@@ -101,10 +89,10 @@ export async function addLocalBackgrounds(filelist: FileList | File[], local: Lo
             let small: Blob = file
 
             if (isImage) {
-                if (!isThumbnailSize) {
-                    const objectUrl = URL.createObjectURL(file)
-                    try {
-                        const dimensions = await imageDimensions(objectUrl)
+                const objectUrl = URL.createObjectURL(file)
+                try {
+                    const dimensions = await imageDimensions(objectUrl)
+                    if (!isThumbnailSize) {
                         const width = dimensions.width
                         const height = dimensions.height
                         const isHighRes = averagePixelHeight * 2 < width + height
@@ -115,9 +103,15 @@ export async function addLocalBackgrounds(filelist: FileList | File[], local: Lo
                         }
 
                         small = await compressAsBlob(objectUrl, { size: 360, q: 0.4 })
-                    } finally {
-                        URL.revokeObjectURL(objectUrl)
                     }
+                } catch (err) {
+                    console.info(err)
+                    showAddonToast(
+                        addonText('图片文件无效或已损坏，无法设为壁纸', 'Invalid or corrupted image file'),
+                    )
+                    continue
+                } finally {
+                    URL.revokeObjectURL(objectUrl)
                 }
             }
 
@@ -125,6 +119,11 @@ export async function addLocalBackgrounds(filelist: FileList | File[], local: Lo
                 const thumb = await generateImageFromVideo(file)
                 if (thumb) small = await compressAsBlob(thumb, { size: 360, q: 0.3 })
             }
+
+            const thumbnail = createThumbnail(id)
+            thumbnailsContainer?.appendChild(thumbnail)
+            thumbnailSelectionObserver?.observe(thumbnail, { attributes: true })
+            lastThumbnail = thumbnail
 
             local.backgroundFiles[id] = {
                 format: 'image',
@@ -155,13 +154,20 @@ export async function addLocalBackgrounds(filelist: FileList | File[], local: Lo
             await saveFileToCache(id, filesData[id])
             addThumbnailImage(id, local, filesData[id])
 
+            appliedIds.push(id)
             storage.local.set({ backgroundFiles: local.backgroundFiles })
+        }
+
+        if (thumbnailsContainer && appliedIds.length > 0) {
+            const idsAmount = Object.keys(local.backgroundFiles).length
+            const columnsAmount = Math.min(idsAmount, 5).toString()
+            thumbnailsContainer.style.setProperty('--thumbnails-columns', columnsAmount)
         }
 
         // 3. Apply background
 
-        if (newids.length > 0) {
-            const id = newids[0]
+        if (appliedIds.length > 0) {
+            const id = appliedIds[0]
             const media = await mediaFromFiles(id, local, filesData[id])
             const wrapper = document.getElementById('background-wrapper')
             wrapper?.setAttribute('data-type', 'files')
@@ -170,15 +176,7 @@ export async function addLocalBackgrounds(filelist: FileList | File[], local: Lo
             applyBackground(media)
             unselectAll()
 
-            thumbnail?.classList.add('selected')
-        }
-
-        // 4. Allow same file to be uploaded
-
-        const uploadInput = document.querySelector<HTMLInputElement>('#i_background-upload')
-
-        if (uploadInput) {
-            uploadInput.value = ''
+            lastThumbnail?.classList.add('selected')
         }
     } catch (e) {
         console.info(e)
@@ -193,6 +191,10 @@ export async function addLocalBackgrounds(filelist: FileList | File[], local: Lo
             addonText('本地图片加载失败，已回退纯色背景', 'Failed to load local image — reverted to solid color'),
         )
         return
+    } finally {
+        if (uploadInput) {
+            uploadInput.value = ''
+        }
     }
 }
 

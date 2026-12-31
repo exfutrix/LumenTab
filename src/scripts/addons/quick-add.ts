@@ -332,10 +332,29 @@ function ensureDom(): void {
                 event.clientY >= gearRect.top &&
                 event.clientY <= gearRect.bottom,
         )
-        closeQuickAddDialog()
         if (hitGear) {
-            document.dispatchEvent(new CustomEvent('toggle-settings'))
+            event.preventDefault()
+            event.stopPropagation()
+            closeQuickAddDialog()
+            // Absorb the trailing click on #show-settings so the drawer does not immediately toggle back shut
+            const swallowClick = (clickEvent: MouseEvent): void => {
+                if (gear && clickEvent.target instanceof Node && gear.contains(clickEvent.target)) {
+                    clickEvent.preventDefault()
+                    clickEvent.stopImmediatePropagation()
+                }
+                document.removeEventListener('click', swallowClick, true)
+                globalThis.clearTimeout(cleanupTimer)
+            }
+            const cleanupTimer = globalThis.setTimeout(() => {
+                document.removeEventListener('click', swallowClick, true)
+            }, 400)
+            document.addEventListener('click', swallowClick, true)
+            if (!document.getElementById('settings')?.classList.contains('shown')) {
+                document.dispatchEvent(new CustomEvent('toggle-settings'))
+            }
+            return
         }
+        closeQuickAddDialog()
     })
 
     dialogEl = document.createElement('div')

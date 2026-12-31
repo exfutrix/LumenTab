@@ -235,6 +235,11 @@ function bindWidgetControls(): void {
     document.addEventListener('addon-config-changed', () => {
         syncFirstRunHint()
     })
+    document.addEventListener('addon-links-added', () => {
+        hasAnyLinkCached = true
+        markSpotlightOnboarded()
+        syncFirstRunHint()
+    })
     hasAnyLinkCached = Boolean(document.querySelector('#linkblocks .link, #linkblocks .block'))
     globalThis.setTimeout(() => {
         hasAnyLinkCached = Boolean(document.querySelector('#linkblocks .link, #linkblocks .block'))

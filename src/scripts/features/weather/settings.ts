@@ -1,4 +1,4 @@
-import { getGeolocation, requestNewWeather, weatherCacheControl } from './request.ts'
+import { getGeolocation, renderWeatherOfflineHint, requestNewWeather, weatherCacheControl } from './request.ts'
 import { onSettingsLoad } from '../../utils/onsettingsload.ts'
 import { displayWeather, handleShowUnit } from './display.ts'
 import { stringMaxSize } from '../../shared/generic.ts'
@@ -89,13 +89,6 @@ export async function weatherUpdate(update: WeatherUpdate): Promise<void> {
     if (lastWeather) {
         storage.local.set({ lastWeather })
         displayWeather(weather, lastWeather)
-    }
-}
-
-function renderWeatherOfflineHint(): void {
-    const current = document.getElementById('current')
-    if (current && !current.textContent?.trim()) {
-        current.textContent = addonText('天气暂不可用', 'Weather unavailable')
     }
 }
 

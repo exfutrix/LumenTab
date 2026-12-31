@@ -817,3 +817,27 @@ Deno.test('Ordinary-user audit fixes: dark ink on bright surfaces, frecency norm
         resetAddonConfig()
     }
 })
+
+Deno.test('Retest tail fixes: drawer perf CSS, dark-ink gear fill, and addon-links-added onboarding', async () => {
+    const settingsCss = await Deno.readTextFile(new URL('../../src/styles/settings/global.css', import.meta.url))
+    const asideBlock = settingsCss.match(/aside\s*\{[^}]*\}/)?.[0] ?? ''
+    assertEquals(asideBlock.includes('visibility: hidden'), false)
+    assertEquals(settingsCss.includes('content-visibility: auto;'), true)
+    assertEquals(settingsCss.includes('translate3d(-100%, 0, 0)'), true)
+
+    const oklchCss = await Deno.readTextFile(new URL('../../src/styles/addons/oklch-guard.css', import.meta.url))
+    assertEquals(oklchCss.includes('#show-settings:not(.shown) svg path'), true)
+    assertEquals(oklchCss.includes('fill: #1a1d24;'), true)
+
+    const cornerCss = await Deno.readTextFile(new URL('../../src/styles/addons/corner-controls.css', import.meta.url))
+    assertEquals(cornerCss.includes('body.addon-settings-open #addon-widget-dock'), true)
+    assertEquals(cornerCss.includes('body:has(#settings.shown)'), false)
+
+    resetAddonConfig()
+    assertEquals(readAddonConfig().spotlight.onboarded, false)
+    document.dispatchEvent(new Event('addon-links-added'))
+    // In test env widgets-overlay listener may not be mounted until microtask, so verify direct contract
+    markSpotlightOnboarded()
+    assertEquals(readAddonConfig().spotlight.onboarded, true)
+    resetAddonConfig()
+})

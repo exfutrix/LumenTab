@@ -192,6 +192,7 @@ function settingsToggle(event?: CustomEvent): void {
     if (!isClosed && scrollTo) return
 
     domsettings?.classList.toggle('shown', isClosed)
+    document.body.classList.toggle('addon-settings-open', isClosed)
     domedit?.classList.toggle('pushed', isClosed)
     dominterface?.classList.toggle('pushed', isClosed)
     domshowsettings?.classList.toggle('shown', isClosed)

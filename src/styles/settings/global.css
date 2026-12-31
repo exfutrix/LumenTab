@@ -18,13 +18,20 @@ aside {
     overflow-x: hidden;
     touch-action: pan-y;
     box-sizing: border-box;
-    visibility: hidden;
     pointer-events: none;
+    contain: layout style paint;
+    will-change: transform;
+    transform: translate3d(0, 0, 0);
+}
+
+aside > .param {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 260px;
 }
 
 @media screen and (prefers-reduced-motion: no-preference) {
     aside {
-        transition: transform 0.33s, background-color 0.33s, visibility 0s 0.33s;
+        transition: transform 0.33s, background-color 0.33s;
     }
 }
 
@@ -33,17 +40,10 @@ aside.hidden {
 }
 
 aside.shown {
-    -webkit-transform: translateX(-100%);
-    transform: translateX(-100%);
+    -webkit-transform: translate3d(-100%, 0, 0);
+    transform: translate3d(-100%, 0, 0);
     box-shadow: 0px 1px 20px 1px rgb(0 0 0 / 0.15);
-    visibility: visible;
     pointer-events: auto;
-}
-
-@media screen and (prefers-reduced-motion: no-preference) {
-    aside.shown {
-        transition: transform 0.33s, background-color 0.33s, visibility 0s 0s;
-    }
 }
 
 aside.see-through {

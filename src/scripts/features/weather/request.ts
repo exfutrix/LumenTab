@@ -4,6 +4,16 @@ import { handleGeolOption } from './settings.ts'
 import { getSunsetHour } from './index.ts'
 import { suntime } from '../../shared/time.ts'
 import { storage } from '../../storage.ts'
+import { addonText } from '../../addons/addon-i18n.ts'
+
+export function renderWeatherOfflineHint(): void {
+    const weatherdom = document.getElementById('weather')
+    const current = document.getElementById('current')
+    if (current && !current.textContent?.trim()) {
+        current.textContent = addonText('天气暂不可用', 'Weather unavailable')
+        weatherdom?.classList.remove('wait', 'init')
+    }
+}
 
 import type { SimpleWeather } from '../../../types/shared.ts'
 import type { LastWeather } from '../../../types/local.ts'
@@ -141,6 +151,8 @@ async function firstStartWeather(data: Weather): Promise<void> {
 
         displayWeather(data, currentWeather)
         setTimeout(() => handleGeolOption(data), 400)
+    } else {
+        renderWeatherOfflineHint()
     }
 }
 

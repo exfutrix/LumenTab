@@ -238,7 +238,7 @@ body.addon-search-open #addon-first-run-hint,
 body.addon-notes-open #addon-first-run-hint,
 body.addon-pomodoro-shown #addon-first-run-hint,
 body.addon-quick-add-open #addon-first-run-hint,
-body:has(#settings.shown) #addon-first-run-hint,
+body.addon-settings-open #addon-first-run-hint,
 body:has(#addon-soundscape-panel:not([hidden])) #addon-first-run-hint {
     display: none;
 }
