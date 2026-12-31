@@ -330,9 +330,10 @@ function renderPanel(): string {
                 <span class="addon-rain-capsule" aria-hidden="true"></span>
                 ${modes}
             </div>
-            <div class="addon-rain-density">
-                <button type="button" data-rain-density="light">小雨</button>
-                <button type="button" data-rain-density="heavy">大雨</button>
+            <div class="addon-rain-density" role="radiogroup" aria-label="雨量">
+                <span class="addon-rain-capsule" aria-hidden="true"></span>
+                <button type="button" role="radio" data-rain-density="light">小雨</button>
+                <button type="button" role="radio" data-rain-density="heavy">大雨</button>
             </div>
             <p class="addon-rain-status"></p>
         </div>
@@ -519,7 +520,9 @@ function syncChrome(): void {
             continue
         }
 
-        control.classList.toggle('is-on', prefs.rainDensity === density)
+        const selected = prefs.rainDensity === density
+        control.classList.toggle('is-on', selected)
+        control.setAttribute('aria-checked', selected ? 'true' : 'false')
     }
 
     const status = document.querySelector<HTMLElement>('#addon-soundscape-panel .addon-rain-status')
@@ -564,17 +567,24 @@ function syncChrome(): void {
 }
 
 function placeRainCapsule(): void {
-    const group = document.querySelector<HTMLElement>('#addon-soundscape-panel .addon-rain-mode')
-    const capsule = group?.querySelector<HTMLElement>('.addon-rain-capsule')
-    const selected = group?.querySelector<HTMLElement>('[data-rain-mode].is-on')
-    if (!group || !capsule || !selected) {
-        return
-    }
+    const groups: Array<[string, string]> = [
+        ['.addon-rain-mode', '[data-rain-mode].is-on'],
+        ['.addon-rain-density', '[data-rain-density].is-on'],
+    ]
 
-    capsule.style.width = `${selected.offsetWidth}px`
-    capsule.style.height = `${selected.offsetHeight}px`
-    capsule.style.transform = `translate(${selected.offsetLeft}px, ${selected.offsetTop}px)`
-    capsule.classList.add('is-ready')
+    for (const [groupSelector, selectedSelector] of groups) {
+        const group = document.querySelector<HTMLElement>(`#addon-soundscape-panel ${groupSelector}`)
+        const capsule = group?.querySelector<HTMLElement>('.addon-rain-capsule')
+        const selected = group?.querySelector<HTMLElement>(selectedSelector)
+        if (!group || group.hidden || !capsule || !selected || selected.offsetWidth === 0) {
+            continue
+        }
+
+        capsule.style.width = `${selected.offsetWidth}px`
+        capsule.style.height = `${selected.offsetHeight}px`
+        capsule.style.transform = `translate3d(${selected.offsetLeft}px, ${selected.offsetTop}px, 0)`
+        capsule.classList.add('is-ready')
+    }
 }
 
 function updateRowLabel(input: HTMLInputElement, pct: number): void {
