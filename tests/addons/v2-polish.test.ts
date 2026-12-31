@@ -24,12 +24,21 @@ import {
     sliderPercentToVolume,
     SOUNDSCAPE_PRESETS,
 } from '../../src/scripts/addons/soundscape.ts'
-import { createWheelGateState, stepGroupWheel } from '../../src/scripts/addons/group-switch.ts'
+import {
+    computeMaxLinkSlotHeight,
+    createWheelGateState,
+    estimateFixedSlotHeight,
+    estimateSlotHeightFromCount,
+    MAX_VISIBLE_LINK_ROWS,
+    stepGroupWheel,
+} from '../../src/scripts/addons/group-switch.ts'
 import {
     ACTIVE_FRAME_MS,
+    computeCrossfadeAlpha,
     createRainPerfState,
     stepRainPerfState,
     THROTTLED_FRAME_MS,
+    WALLPAPER_CROSSFADE_MS,
 } from '../../src/scripts/addons/rain-window.ts'
 import {
     ADDON_CONFIG_KEY,
@@ -48,12 +57,16 @@ import {
 import { resolveDefaultLang, SYNC_DEFAULT } from '../../src/scripts/defaults.ts'
 import { storage } from '../../src/scripts/storage.ts'
 import { stringify } from '../../src/scripts/utils/stringify.ts'
-import { resolveLauncherKey, shouldFocusCleanPage } from '../../src/scripts/addons/widgets-overlay.ts'
+import {
+    computeQuotesClearancePx,
+    resolveLauncherKey,
+    shouldFocusCleanPage,
+} from '../../src/scripts/addons/widgets-overlay.ts'
 import { setTranslationCache, tradThis, traduction } from '../../src/scripts/utils/translations.ts'
 import { PROVIDERS } from '../../src/scripts/features/backgrounds/providers.ts'
 import { addonText } from '../../src/scripts/addons/addon-i18n.ts'
 import { changeGroupTitle } from '../../src/scripts/features/links/groups.ts'
-import { repairLinkGroupParents } from '../../src/scripts/features/links/index.ts'
+import { computeLinksWidthEm, repairLinkGroupParents } from '../../src/scripts/features/links/index.ts'
 import type { Local } from '../../src/types/local.ts'
 
 Deno.test('Spotlight safe math evaluator computes expressions without eval', () => {
@@ -876,4 +889,77 @@ Deno.test('Settings drawer redesign: zh-CN polish and liquid-glass stylesheet ho
     assertEquals(settingsCss.includes('#settings::-webkit-scrollbar-button'), true)
     const headerBlock = settingsCss.match(/\.addon-set-header\s*\{[^}]*\}/)?.[0] ?? ''
     assertEquals(headerBlock.includes('backdrop-filter'), false)
+})
+
+Deno.test('Links layout math, slot cap, quotes clearance, and favicon legibility', async () => {
+    const rows = [1, 4, 5, 6, 7, 12]
+    const specs: ReadonlyArray<{ style: string; titles: boolean; block: number; gap: number }> = [
+        { style: 'medium', titles: false, block: 5.1, gap: 0.2 },
+        { style: 'medium', titles: true, block: 5.1, gap: 0.72 },
+        { style: 'large', titles: false, block: 6.8, gap: 0.3 },
+        { style: 'large', titles: true, block: 6.8, gap: 0.72 },
+        { style: 'small', titles: false, block: 2.5, gap: 1.5 },
+    ]
+    for (const spec of specs) {
+        for (const n of rows) {
+            const width = computeLinksWidthEm(n, spec.style, spec.titles)
+            const needed = n * spec.block + (n - 1) * spec.gap
+            const nextRow = (n + 1) * spec.block + n * spec.gap
+            assertEquals(width >= needed, true)
+            assertEquals(width < nextRow, true)
+        }
+    }
+
+    assertEquals(computeMaxLinkSlotHeight(900, 420), 480)
+    assertEquals(computeMaxLinkSlotHeight(500, 450, 120), 120)
+
+    assertEquals(MAX_VISIBLE_LINK_ROWS, 2)
+    assertEquals(estimateFixedSlotHeight(0, 16), 0)
+    assertEquals(estimateFixedSlotHeight(81, 16), 180)
+    assertEquals(estimateSlotHeightFromCount(0, 6, 84, 16), 0)
+    assertEquals(estimateSlotHeightFromCount(5, 6, 84, 16), 86)
+    assertEquals(estimateSlotHeightFromCount(12, 6, 84, 16), 186)
+    assertEquals(estimateSlotHeightFromCount(12, 12, 84, 16), 86)
+    assertEquals(estimateSlotHeightFromCount(12, 3, 84, 16), 386)
+
+    assertEquals(computeQuotesClearancePx(0, 18), 0)
+    assertEquals(computeQuotesClearancePx(-10, 18), 0)
+    assertEquals(computeQuotesClearancePx(72, 18), 130)
+    assertEquals(computeQuotesClearancePx(72, 18, 36), 126)
+
+    const groupTs = await Deno.readTextFile(new URL('../../src/scripts/addons/group-switch.ts', import.meta.url))
+    assertEquals(groupTs.includes('premeasureGroups'), false)
+
+    const overlayTs = await Deno.readTextFile(new URL('../../src/scripts/addons/widgets-overlay.ts', import.meta.url))
+    assertEquals(overlayTs.includes('if (!popup)'), false)
+
+    const groupCss = await Deno.readTextFile(new URL('../../src/styles/addons/group-switch.css', import.meta.url))
+    assertEquals(groupCss.includes('var(--links-row, 6)'), true)
+    assertEquals(groupCss.includes('.addon-slot-scrollable'), true)
+    assertEquals(groupCss.includes('::-webkit-scrollbar-button'), true)
+    assertEquals(groupCss.includes('.addon-group-capsule.is-instant'), true)
+    assertEquals(groupCss.includes('justify-content: flex-start;'), true)
+    assertEquals(groupCss.includes('box-sizing: border-box;'), true)
+
+    const settingsCss = await Deno.readTextFile(new URL('../../src/styles/addons/settings-panel.css', import.meta.url))
+    assertEquals(settingsCss.includes("html[data-theme='light'] .addon-set-link-mgr-btn"), true)
+
+    const overlayCss = await Deno.readTextFile(new URL('../../src/styles/addons/widgets-overlay.css', import.meta.url))
+    assertEquals(overlayCss.includes('--addon-quotes-clearance'), true)
+
+    const oklchCss = await Deno.readTextFile(new URL('../../src/styles/addons/oklch-guard.css', import.meta.url))
+    assertEquals(oklchCss.includes('#linkblocks:not(.backgrounds)'), false)
+})
+
+Deno.test('Rain window crossfades wallpaper continuously without hiding raindrops', async () => {
+    assertEquals(computeCrossfadeAlpha(0), 0)
+    assertEquals(computeCrossfadeAlpha(-50), 0)
+    const mid = computeCrossfadeAlpha(WALLPAPER_CROSSFADE_MS / 2)
+    assertEquals(mid > 0.5 && mid < 1, true)
+    assertEquals(computeCrossfadeAlpha(WALLPAPER_CROSSFADE_MS), 1)
+    assertEquals(computeCrossfadeAlpha(WALLPAPER_CROSSFADE_MS + 100), 1)
+
+    const rainTs = await Deno.readTextFile(new URL('../../src/scripts/addons/rain-window.ts', import.meta.url))
+    assertEquals(rainTs.includes('revealNativeForWallpaperFade'), false)
+    assertEquals(rainTs.includes('stepBackgroundCrossfade'), true)
 })

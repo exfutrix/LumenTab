@@ -280,10 +280,10 @@ html[data-theme='light'] #settings .param {
     width: 100%;
     height: 34px;
     padding: 0 12px;
-    border: 1px solid color-mix(in oklch, transparent 58%, var(--set-accent));
+    border: 1px solid color-mix(in oklch, rgb(255 255 255 / 0.24) 68%, var(--set-accent));
     border-radius: 11px;
-    background: color-mix(in oklch, transparent 84%, var(--set-accent));
-    color: inherit;
+    background: color-mix(in oklch, rgb(255 255 255 / 0.14) 76%, var(--set-accent));
+    color: #f8fafc;
     font-size: 13px;
     font-weight: 550;
     cursor: pointer;
@@ -291,7 +291,46 @@ html[data-theme='light'] #settings .param {
 }
 
 .addon-set-link-mgr-btn:hover {
-    background: color-mix(in oklch, transparent 74%, var(--set-accent));
+    background: color-mix(in oklch, rgb(255 255 255 / 0.22) 72%, var(--set-accent));
+}
+
+html[data-theme='light'] .addon-set-link-mgr-btn {
+    border-color: color-mix(in oklch, rgb(15 23 42 / 0.16) 72%, var(--set-accent));
+    background: color-mix(in oklch, rgb(255 255 255 / 0.88) 80%, var(--set-accent));
+    color: #0f172a;
+}
+
+html[data-theme='light'] .addon-set-link-mgr-btn:hover {
+    background: color-mix(in oklch, rgb(255 255 255 / 0.96) 78%, var(--set-accent));
+}
+
+/* Style row toggle buttons next to style selector */
+#settings #b_showtitles,
+#settings #b_showbackgrounds {
+    height: 32px;
+    min-width: 32px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--set-border);
+    border-radius: 10px;
+    background-color: var(--set-surface);
+    opacity: 0.72;
+    transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+}
+
+#settings #b_showtitles:hover,
+#settings #b_showbackgrounds:hover {
+    opacity: 1;
+    background-color: var(--set-surface-hover);
+}
+
+#settings #b_showtitles.on,
+#settings #b_showbackgrounds.on {
+    opacity: 1;
+    border-color: color-mix(in oklch, var(--set-border) 42%, var(--set-accent));
+    background-color: color-mix(in oklch, var(--set-surface) 76%, var(--set-accent));
 }
 
 /* Refined controls: selects with chevrons, inputs, switches, color swatch */

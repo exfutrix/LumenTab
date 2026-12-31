@@ -44,7 +44,28 @@ const HEAVY_PRESET: RainPreset = {
 }
 
 const WINDOW_FADE_MS = 220
-const WALLPAPER_FADE_MS = 1250
+export const WALLPAPER_CROSSFADE_MS = 380
+const CROSSFADE_UPLOAD_MIN_MS = 45
+
+export function computeCrossfadeAlpha(
+    elapsedMs: number,
+    durationMs = WALLPAPER_CROSSFADE_MS,
+): number {
+    if (!Number.isFinite(elapsedMs) || elapsedMs <= 0 || durationMs <= 0) {
+        return 0
+    }
+    const t = Math.min(1, elapsedMs / durationMs)
+    return 1 - (1 - t) ** 3
+}
+
+interface BackgroundCrossfade {
+    from: HTMLCanvasElement
+    to: HTMLCanvasElement
+    startedAt: number
+    lastUploadAt: number
+    targetUrl: string
+    targetSignature: string
+}
 
 // Sharp on scaled displays, with automatic downscaling under sustained frame drops
 export const MAX_SCALE_FULL = 1.5
@@ -163,10 +184,12 @@ let applySeq = 0
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
 let hideTimer: ReturnType<typeof setTimeout> | undefined
 let wallpaperWaitTimer: ReturnType<typeof setTimeout> | undefined
-let seenWallpaper = ''
-let wallpaperFadePending = false
 let wallpaperImage: { url: string; load: Promise<HTMLImageElement> } | undefined
 let paintedBackground = ''
+let lastPaintedCanvas: HTMLCanvasElement | null = null
+let lastPaintedUrl = ''
+let crossfadeCanvas: HTMLCanvasElement | null = null
+let activeCrossfade: BackgroundCrossfade | null = null
 let rafId = 0
 let lastFrame = 0
 let pendingSteps = 0
@@ -219,11 +242,9 @@ function bindRainScene(): void {
     const media = document.getElementById('background-media')
     const wrapper = document.getElementById('background-wrapper')
 
-    seenWallpaper = currentWallpaperKey()
-
     if (media) {
         const mediaObserver = new MutationObserver(() => {
-            onWallpaperMutation()
+            scheduleRefresh(60)
         })
         mediaObserver.observe(media, {
             childList: true,
@@ -298,56 +319,20 @@ function syncThrottleState(): void {
     throttled = next
 }
 
-function scheduleRefresh(): void {
-    if (wallpaperFadePending || !shouldShowRain()) {
+function scheduleRefresh(delayMs = 140): void {
+    if (!shouldShowRain()) {
         return
     }
 
     globalThis.clearTimeout(refreshTimer)
     refreshTimer = globalThis.setTimeout(() => {
         void syncRainScene()
-    }, 140)
-}
-
-function onWallpaperMutation(): void {
-    const key = currentWallpaperKey()
-    const changed = key.length > 0 && seenWallpaper.length > 0 && key !== seenWallpaper
-    if (key) {
-        seenWallpaper = key
-    }
-
-    if (changed && (wallpaperFadePending || windowIsCovering())) {
-        revealNativeForWallpaperFade()
-        return
-    }
-
-    scheduleRefresh()
+    }, delayMs)
 }
 
 function windowIsCovering(): boolean {
     return document.body.classList.contains('addon-rain-window') &&
         !!canvasEl?.classList.contains('is-visible')
-}
-
-function revealNativeForWallpaperFade(): void {
-    wallpaperFadePending = true
-    applySeq++
-    uncoverWallpaper()
-    globalThis.clearTimeout(refreshTimer)
-    refreshTimer = globalThis.setTimeout(() => {
-        wallpaperFadePending = false
-        void syncRainScene()
-    }, WALLPAPER_FADE_MS)
-}
-
-function currentWallpaperKey(): string {
-    const source = readWallpaperSource()
-    if (!source) {
-        return ''
-    }
-
-    const match = source.url.match(/photo-[^/?]+/)
-    return match?.[0] ?? source.url
 }
 
 async function syncRainScene(): Promise<void> {
@@ -436,8 +421,12 @@ async function tryStartWindow(preset: RainPreset, seq: number): Promise<boolean>
         }
 
         if (!fx) {
-            createWindow(RaindropFX, paintWallpaper(source, image, size), size)
+            const initialCanvas = paintWallpaper(source, image, size)
+            createWindow(RaindropFX, initialCanvas, size)
+            lastPaintedCanvas = initialCanvas
+            lastPaintedUrl = source.url
             paintedBackground = signature
+            activeCrossfade = null
         }
 
         await fxReady
@@ -448,8 +437,48 @@ async function tryStartWindow(preset: RainPreset, seq: number): Promise<boolean>
         applyPreset(fx, preset, size.scale)
 
         if (signature !== paintedBackground) {
-            updateWindow(fx, paintWallpaper(source, image, size), size)
-            paintedBackground = signature
+            const nextCanvas = paintWallpaper(source, image, size)
+            const shouldCrossfade = windowIsCovering() &&
+                !reducedMotion &&
+                !!lastPaintedCanvas &&
+                lastPaintedCanvas.width === size.width &&
+                lastPaintedCanvas.height === size.height &&
+                source.url !== lastPaintedUrl
+
+            if (shouldCrossfade && lastPaintedCanvas) {
+                let from = lastPaintedCanvas
+                if (
+                    activeCrossfade &&
+                    crossfadeCanvas &&
+                    crossfadeCanvas.width === size.width &&
+                    crossfadeCanvas.height === size.height
+                ) {
+                    const snapshot = document.createElement('canvas')
+                    snapshot.width = size.width
+                    snapshot.height = size.height
+                    const sctx = snapshot.getContext('2d')
+                    if (sctx) {
+                        sctx.drawImage(crossfadeCanvas, 0, 0)
+                        from = snapshot
+                    }
+                }
+                activeCrossfade = {
+                    from,
+                    to: nextCanvas,
+                    startedAt: performance.now(),
+                    lastUploadAt: 0,
+                    targetUrl: source.url,
+                    targetSignature: signature,
+                }
+                lastPaintedUrl = source.url
+                paintedBackground = signature
+            } else {
+                activeCrossfade = null
+                updateWindow(fx, nextCanvas, size)
+                lastPaintedCanvas = nextCanvas
+                lastPaintedUrl = source.url
+                paintedBackground = signature
+            }
         }
 
         globalThis.clearTimeout(hideTimer)
@@ -566,7 +595,53 @@ function dropWindow(): void {
     canvasEl?.remove()
     canvasEl = null
     fx = null
+    activeCrossfade = null
+    lastPaintedCanvas = null
+    lastPaintedUrl = ''
+    crossfadeCanvas = null
     void syncRainScene()
+}
+
+function blendCanvases(from: HTMLCanvasElement, to: HTMLCanvasElement, alpha: number): HTMLCanvasElement {
+    if (!crossfadeCanvas) {
+        crossfadeCanvas = document.createElement('canvas')
+    }
+    if (crossfadeCanvas.width !== to.width || crossfadeCanvas.height !== to.height) {
+        crossfadeCanvas.width = to.width
+        crossfadeCanvas.height = to.height
+    }
+    const ctx = crossfadeCanvas.getContext('2d')
+    if (!ctx) {
+        return to
+    }
+    ctx.globalAlpha = 1
+    ctx.drawImage(from, 0, 0)
+    ctx.globalAlpha = alpha
+    ctx.drawImage(to, 0, 0)
+    ctx.globalAlpha = 1
+    return crossfadeCanvas
+}
+
+function stepBackgroundCrossfade(rain: RaindropFX, now: number): void {
+    if (!activeCrossfade) {
+        return
+    }
+    const alpha = computeCrossfadeAlpha(now - activeCrossfade.startedAt, WALLPAPER_CROSSFADE_MS)
+    if (alpha >= 1) {
+        const finished = activeCrossfade
+        activeCrossfade = null
+        lastPaintedCanvas = finished.to
+        lastPaintedUrl = finished.targetUrl
+        paintedBackground = finished.targetSignature
+        void rain.setBackground(finished.to)
+        return
+    }
+    if (now - activeCrossfade.lastUploadAt < CROSSFADE_UPLOAD_MIN_MS) {
+        return
+    }
+    activeCrossfade.lastUploadAt = now
+    const blended = blendCanvases(activeCrossfade.from, activeCrossfade.to, alpha)
+    void rain.setBackground(blended)
 }
 
 // Resizing clears the canvas, so a frame is drawn in the same task to avoid a black flash
@@ -646,13 +721,15 @@ function renderFrame(now: number): void {
     }
 
     lastFrame = now
-    const downgraded = stepRainPerfState(perfState, elapsed, now, throttled, ACTIVE_FRAME_MS)
-    if (downgraded === 1) {
-        publishStatus(addonText('已自动降画质以保持流畅', 'Lowered quality for smooth FPS'))
-        scheduleRefresh()
-    } else if (downgraded === 2) {
-        dropWindow()
-        return
+    if (!activeCrossfade) {
+        const downgraded = stepRainPerfState(perfState, elapsed, now, throttled, ACTIVE_FRAME_MS)
+        if (downgraded === 1) {
+            publishStatus(addonText('已自动降画质以保持流畅', 'Lowered quality for smooth FPS'))
+            scheduleRefresh()
+        } else if (downgraded === 2) {
+            dropWindow()
+            return
+        }
     }
 
     pendingSteps = Math.min(MAX_STEPS_PER_FRAME, pendingSteps + elapsed * STEPS_PER_MS)
@@ -665,6 +742,7 @@ function renderFrame(now: number): void {
         fx.simulator.update({ dt: STEP_SEC, total })
     }
 
+    stepBackgroundCrossfade(fx, now)
     fx.renderer.render(fx.simulator.raindrops, { dt: STEP_SEC * steps, total })
 }
 

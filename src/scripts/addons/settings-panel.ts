@@ -318,6 +318,18 @@ function syncLabels(): void {
     if (linkMgrBtnEl) {
         linkMgrBtnEl.textContent = addonText('打开链接管理器（推荐站 / 批量 / 编辑）→', 'Open Link Manager →')
     }
+    const showTitlesBtn = document.getElementById('b_showtitles')
+    if (showTitlesBtn) {
+        const label = addonText('显示/隐藏图标标题', 'Toggle link titles')
+        showTitlesBtn.title = label
+        showTitlesBtn.setAttribute('aria-label', label)
+    }
+    const showBgBtn = document.getElementById('b_showbackgrounds')
+    if (showBgBtn) {
+        const label = addonText('显示/隐藏图标背景', 'Toggle link backgrounds')
+        showBgBtn.title = label
+        showBgBtn.setAttribute('aria-label', label)
+    }
     for (const def of TAB_DEFS) {
         const btn = tabButtons.get(def.id)
         if (btn) btn.textContent = addonText(def.zh, def.en)

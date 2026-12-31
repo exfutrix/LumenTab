@@ -6,6 +6,66 @@
     --column-gap: 0.72em;
 }
 
+/* Exact row wrapping from live card size and column gap */
+#linkblocks.large .link-list,
+#linkblocks.medium .link-list,
+#linkblocks.small .link-list {
+    max-width: calc(
+        var(--links-row, 6) * var(--block-size) + (var(--links-row, 6) - 1) * var(--column-gap) + 2px
+    );
+}
+
+#linkblocks.addon-slot-scrollable.large .link-list,
+#linkblocks.addon-slot-scrollable.medium .link-list,
+#linkblocks.addon-slot-scrollable.small .link-list {
+    max-width: calc(
+        var(--links-row, 6) * var(--block-size) + (var(--links-row, 6) - 1) * var(--column-gap) + 18px
+    );
+}
+
+#linkblocks.addon-slot-scrollable .link-group:not(.pinned) > .link-list {
+    box-sizing: border-box;
+    max-height: var(--addon-group-slot-max-height);
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 0 4px;
+    overscroll-behavior: contain;
+}
+
+#linkblocks.addon-slot-scrollable .link-group:not(.pinned) > .link-list::-webkit-scrollbar {
+    width: 5px;
+}
+
+#linkblocks.addon-slot-scrollable .link-group:not(.pinned) > .link-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+#linkblocks.addon-slot-scrollable .link-group:not(.pinned) > .link-list::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+#linkblocks.addon-slot-scrollable .link-group:not(.pinned) > .link-list::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.22);
+}
+
+html[data-wallpaper-ink='dark'] #linkblocks.addon-slot-scrollable .link-group:not(.pinned) > .link-list::-webkit-scrollbar-thumb {
+    background: rgb(15 23 42 / 0.22);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+    #linkblocks.addon-slot-scrollable .link-group:not(.pinned) > .link-list {
+        scrollbar-width: thin;
+        scrollbar-color: rgb(255 255 255 / 0.22) transparent;
+    }
+
+    html[data-wallpaper-ink='dark'] #linkblocks.addon-slot-scrollable .link-group:not(.pinned) > .link-list {
+        scrollbar-color: rgb(15 23 42 / 0.22) transparent;
+    }
+}
+
 #linkblocks.titles:not(.small) .link a {
     display: flex;
     flex-direction: column;
@@ -22,7 +82,7 @@
     overflow-wrap: anywhere;
 }
 
-#linkblocks.with-groups .link-group:not(.pinned) {
+#linkblocks .link-group:not(.pinned) {
     min-height: var(--addon-group-slot-height, auto);
     justify-content: flex-start;
 }
@@ -30,6 +90,15 @@
 #linkblocks.with-groups #link-mini {
     flex-shrink: 0;
     padding-inline: 0;
+    text-align: center;
+}
+
+.layout-text-left #linkblocks.with-groups #link-mini {
+    text-align: left;
+}
+
+.text-right #linkblocks.with-groups #link-mini {
+    text-align: right;
 }
 
 #linkblocks.addon-groups-collapsed .link-group:not(.pinned) > .link-list,
@@ -62,6 +131,10 @@
     opacity: 1;
 }
 
+#link-mini .addon-group-capsule.is-instant {
+    transition: none !important;
+}
+
 #link-mini .link-title {
     position: relative;
     z-index: 1;
@@ -69,6 +142,10 @@
     align-items: center;
     justify-content: center;
     border-radius: 999px;
+}
+
+#link-mini .link-title:not(.add-group) {
+    min-width: 3.2em;
 }
 
 #link-mini .link-title.selected-group {

@@ -41,6 +41,10 @@
 
 /* Quotes: pinned to the viewport bottom */
 
+#interface {
+    padding-bottom: max(6em, var(--addon-quotes-clearance, 6em));
+}
+
 #quotes_container:not(.hidden) {
     --quotes-left: var(--addon-quotes-left, 6em);
     --quotes-right: var(--addon-quotes-right, 6em);

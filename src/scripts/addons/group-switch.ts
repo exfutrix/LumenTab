@@ -1,4 +1,5 @@
 import { initblocks } from '../features/links/index.ts'
+import { getLinksInGroup } from '../features/links/helpers.ts'
 import { storage } from '../storage.ts'
 import { readAddonConfig, setGroupCollapsedPref } from './addon-store.ts'
 import { showAddonToast } from './addon-toast.ts'
@@ -55,12 +56,48 @@ export function stepGroupWheel(
     return 0
 }
 
+export function computeMaxLinkSlotHeight(
+    viewportHeight: number,
+    occupiedHeight: number,
+    minHeight = 120,
+): number {
+    return Math.max(minHeight, Math.floor(viewportHeight - occupiedHeight))
+}
+
+export const MAX_VISIBLE_LINK_ROWS = 2
+
+export function estimateFixedSlotHeight(
+    itemHeight: number,
+    rowGap: number,
+    maxRows = MAX_VISIBLE_LINK_ROWS,
+    listBorderExtra = 2,
+): number {
+    if (!Number.isFinite(itemHeight) || itemHeight <= 0) {
+        return 0
+    }
+    const safeRows = Math.max(1, Math.round(maxRows))
+    return Math.ceil(safeRows * itemHeight + (safeRows - 1) * Math.max(0, rowGap) + listBorderExtra)
+}
+
+export function estimateSlotHeightFromCount(
+    maxLinks: number,
+    linksPerRow: number,
+    itemHeight: number,
+    rowGap: number,
+    listBorderExtra = 2,
+): number {
+    if (!Number.isFinite(maxLinks) || maxLinks <= 0 || !Number.isFinite(itemHeight) || itemHeight <= 0) {
+        return 0
+    }
+    const safeRow = Math.max(1, Math.round(Number.isFinite(linksPerRow) ? linksPerRow : 6))
+    const rows = Math.max(1, Math.ceil(maxLinks / safeRow))
+    return Math.ceil(rows * itemHeight + (rows - 1) * Math.max(0, rowGap) + listBorderExtra)
+}
+
 const domlinkblocks = document.getElementById('linkblocks') as HTMLDivElement | null
 const domlinkmini = document.getElementById('link-mini') as HTMLDivElement | null
 const wheelGate = createWheelGateState()
 
-let measuring = false
-let slotHeight = 0
 let measureQueued = false
 let ready = false
 let mouseWheelOnGroups = true
@@ -68,6 +105,12 @@ let collapsed = readCollapsed()
 let switchGen = 0
 let capsule: HTMLSpanElement | null = null
 let resizeTimer: ReturnType<typeof setTimeout> | undefined
+let countsSyncTimer: ReturnType<typeof setTimeout> | undefined
+let cachedGroupCounts = new Map<string, number>()
+let totalCachedLinks = 0
+let lastLayoutStyleKey = ''
+let lastItemHeight = 0
+let lastRowGap = 0
 
 queueMicrotask(() => {
     if (!(domlinkblocks && domlinkmini)) {
@@ -84,18 +127,38 @@ queueMicrotask(() => {
     document.addEventListener('addon-lang-changed', () => {
         applyCollapsedState()
     })
+    document.addEventListener('addon-links-layout-changed', () => {
+        if (!ready) {
+            return
+        }
+        refreshSlotHeight()
+        moveCapsule(false)
+    })
+    document.addEventListener('addon-quotes-clearance-changed', () => {
+        if (!ready) {
+            return
+        }
+        refreshSlotHeight()
+    })
+    document.addEventListener('addon-links-added', () => {
+        scheduleCountsSync(80)
+    })
     watchLinks(domlinkblocks)
     refreshWheelSetting()
     globalThis.addEventListener('storage', refreshWheelSetting)
     if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
-        chrome.storage.onChanged.addListener(() => {
+        chrome.storage.onChanged.addListener((changes) => {
             refreshWheelSetting()
+            if (Object.keys(changes).some((key) => key === 'linkgroups' || key.startsWith('links'))) {
+                scheduleCountsSync(120)
+            }
         })
     }
-    waitForLinks().then(() => {
+    waitForLinks().then(async () => {
+        await refreshGroupLinkCounts(false)
         ready = true
         applyCollapsedState()
-        refreshSlotHeight(true)
+        refreshSlotHeight()
         moveCapsule(false)
     })
 })
@@ -106,8 +169,8 @@ function bindGroupSwitch(mini: HTMLDivElement): void {
 }
 
 function watchLinks(blocks: HTMLDivElement): void {
-    const observer = new MutationObserver(() => {
-        if (!ready || measuring) {
+    const observer = new MutationObserver((records) => {
+        if (!ready) {
             return
         }
 
@@ -115,6 +178,9 @@ function watchLinks(blocks: HTMLDivElement): void {
             ensureCapsule(domlinkmini)
         }
         queueMeasure()
+        if (records.some((r) => !domlinkmini?.contains(r.target))) {
+            scheduleCountsSync(200)
+        }
         moveCapsule(true)
     })
 
@@ -138,7 +204,7 @@ function watchLinks(blocks: HTMLDivElement): void {
             ensureCapsule(domlinkmini)
         }
         applyCollapsedState()
-        refreshSlotHeight(withGroups && !hidden)
+        refreshSlotHeight()
         moveCapsule(false)
     })
     classObserver.observe(blocks, { attributes: true, attributeFilter: ['class'] })
@@ -151,8 +217,7 @@ function watchLinks(blocks: HTMLDivElement): void {
         moveCapsule(false)
         globalThis.clearTimeout(resizeTimer)
         resizeTimer = globalThis.setTimeout(() => {
-            slotHeight = 0
-            refreshSlotHeight(true)
+            refreshSlotHeight()
         }, 200)
     })
 
@@ -276,7 +341,7 @@ function switchToGroup(button: HTMLButtonElement): void {
     setCollapsed(false)
     markSelected(button)
     moveCapsule(true)
-    applySelectedGroup(button, gen)
+    void applySelectedGroup(button, gen)
 }
 
 async function applySelectedGroup(button: HTMLButtonElement, gen: number): Promise<void> {
@@ -345,12 +410,17 @@ function applyCollapsedState(): void {
     const shouldCollapse = collapsed && domlinkblocks.classList.contains('with-groups')
     domlinkblocks.classList.toggle('addon-groups-collapsed', shouldCollapse)
 
-    const selected = domlinkmini?.querySelector<HTMLButtonElement>('.link-title.selected-group')
-    if (selected) {
-        selected.setAttribute('aria-expanded', shouldCollapse ? 'false' : 'true')
-        selected.title = shouldCollapse
-            ? addonText('点击展开链接', 'Click to expand links')
-            : addonText('点击折叠链接', 'Click to collapse links')
+    const buttons = domlinkmini?.querySelectorAll<HTMLButtonElement>('.link-title:not(.add-group)') ?? []
+    for (const btn of buttons) {
+        if (btn.classList.contains('selected-group')) {
+            btn.setAttribute('aria-expanded', shouldCollapse ? 'false' : 'true')
+            btn.title = shouldCollapse
+                ? addonText('点击展开链接', 'Click to expand links')
+                : addonText('点击折叠链接', 'Click to collapse links')
+        } else {
+            btn.removeAttribute('aria-expanded')
+            btn.removeAttribute('title')
+        }
     }
 }
 
@@ -413,9 +483,17 @@ function moveCapsule(animate: boolean): void {
     const width = `${selected.offsetWidth}px`
     const height = `${selected.offsetHeight}px`
     const transform = `translate(${selected.offsetLeft}px, ${selected.offsetTop}px)`
+    const alreadyReady = capsule.classList.contains('is-ready')
+    const changed = capsule.style.width !== width ||
+        capsule.style.height !== height ||
+        capsule.style.transform !== transform
 
-    if (!animate) {
-        setCapsuleReady(false)
+    if (alreadyReady && !changed) {
+        return
+    }
+
+    if (!animate && alreadyReady) {
+        capsule.classList.add('is-instant')
     }
 
     if (capsule.style.width !== width) {
@@ -430,14 +508,17 @@ function moveCapsule(animate: boolean): void {
         capsule.style.transform = transform
     }
 
-    if (!animate) {
+    if (!alreadyReady) {
         requestAnimationFrame(() => {
             setCapsuleReady(true)
         })
         return
     }
 
-    setCapsuleReady(true)
+    if (!animate) {
+        void capsule.offsetWidth
+        capsule.classList.remove('is-instant')
+    }
 }
 
 function setCapsuleReady(readyState: boolean): void {
@@ -457,69 +538,151 @@ function queueMeasure(): void {
     })
 }
 
-function refreshSlotHeight(premeasureAll = false): void {
-    if (!domlinkblocks) {
-        return
+async function refreshGroupLinkCounts(recompute = true): Promise<void> {
+    const data = await storage.sync.get() as Sync
+    const nextCounts = new Map<string, number>()
+    const groups = Array.isArray(data.linkgroups?.groups) ? data.linkgroups.groups : []
+    const pinned = Array.isArray(data.linkgroups?.pinned) ? data.linkgroups.pinned : []
+
+    let total = 0
+    for (const group of groups) {
+        if (pinned.includes(group)) {
+            continue
+        }
+        const count = getLinksInGroup(data, group).length
+        nextCounts.set(group, count)
+        total += count
     }
 
-    if (!domlinkblocks.classList.contains('with-groups') || domlinkblocks.classList.contains('hidden')) {
-        slotHeight = 0
-        domlinkblocks.style.removeProperty('--addon-group-slot-height')
-        return
+    let changed = nextCounts.size !== cachedGroupCounts.size || total !== totalCachedLinks
+    if (!changed) {
+        for (const [key, count] of nextCounts) {
+            if (cachedGroupCounts.get(key) !== count) {
+                changed = true
+                break
+            }
+        }
     }
 
-    if (premeasureAll) {
-        premeasureGroups().then((maxHeight) => {
-            applySlotHeight(Math.max(slotHeight, maxHeight, measureSelectedGroup()))
-            applyCollapsedState()
-            moveCapsule(false)
-        })
-        return
+    if (changed || cachedGroupCounts.size === 0) {
+        cachedGroupCounts = nextCounts
+        totalCachedLinks = total
+        if (recompute && ready) {
+            refreshSlotHeight()
+        }
     }
-
-    applySlotHeight(Math.max(slotHeight, measureSelectedGroup()))
 }
 
-async function premeasureGroups(): Promise<number> {
-    if (!domlinkblocks) {
-        return 0
+function scheduleCountsSync(delayMs = 150): void {
+    globalThis.clearTimeout(countsSyncTimer)
+    countsSyncTimer = globalThis.setTimeout(() => {
+        void refreshGroupLinkCounts(true)
+    }, delayMs)
+}
+
+function measureMaxSlotHeight(): number {
+    const viewportHeight = globalThis.innerHeight
+    if (!(viewportHeight > 0)) {
+        return Number.POSITIVE_INFINITY
     }
 
-    measuring = true
-
-    const gen = switchGen
-    const data = structuredClone(await storage.sync.get()) as Sync
-
-    // Rebuilding the links now would undo a switch or close an open folder
-    if (gen !== switchGen || domlinkblocks.dataset.folderid) {
-        measuring = false
-        return 0
+    let occupied = 8
+    const iface = document.getElementById('interface')
+    let rowGap = 0
+    if (iface) {
+        const styles = getComputedStyle(iface)
+        occupied += Number.parseFloat(styles.paddingTop) || 0
+        occupied += Number.parseFloat(styles.paddingBottom) || 0
+        rowGap = Number.parseFloat(styles.rowGap) || 0
     }
 
-    const selected = data.linkgroups.selected
-    const groups = data.linkgroups.groups.filter((group) => !data.linkgroups.pinned.includes(group))
-    const previousVisibility = domlinkblocks.style.visibility
-    let maxHeight = 0
-
-    if (!document.body.classList.contains('loading')) {
-        domlinkblocks.style.visibility = 'hidden'
+    let visibleFlowRows = 0
+    const timeEl = document.getElementById('time')
+    if (timeEl && !timeEl.classList.contains('hidden')) {
+        occupied += timeEl.offsetHeight
+        visibleFlowRows += 1
     }
 
-    try {
-        for (const group of groups) {
-            data.linkgroups.selected = group
-            initblocks(data)
-            maxHeight = Math.max(maxHeight, measureSelectedGroup())
+    const mainEl = document.getElementById('main')
+    if (mainEl && !mainEl.classList.contains('hidden')) {
+        occupied += mainEl.offsetHeight
+        visibleFlowRows += 1
+    }
+
+    if (domlinkblocks && !domlinkblocks.classList.contains('hidden')) {
+        visibleFlowRows += 1
+        for (const pinned of domlinkblocks.querySelectorAll<HTMLElement>('.link-group.pinned')) {
+            const pStyle = getComputedStyle(pinned)
+            occupied += pinned.offsetHeight + (Number.parseFloat(pStyle.marginBottom) || 0)
         }
-
-        data.linkgroups.selected = selected
-        initblocks(data)
-    } finally {
-        domlinkblocks.style.visibility = previousVisibility
-        measuring = false
+        if (domlinkblocks.classList.contains('with-groups') && domlinkmini) {
+            occupied += domlinkmini.offsetHeight
+        }
     }
 
-    return maxHeight
+    occupied += rowGap * Math.max(0, visibleFlowRows - 1)
+    return computeMaxLinkSlotHeight(viewportHeight, occupied, 120)
+}
+
+function refreshSlotHeight(): void {
+    if (!domlinkblocks) {
+        return
+    }
+
+    if (domlinkblocks.classList.contains('hidden')) {
+        domlinkblocks.classList.remove('addon-slot-scrollable')
+        domlinkblocks.style.removeProperty('--addon-group-slot-height')
+        domlinkblocks.style.removeProperty('--addon-group-slot-max-height')
+        return
+    }
+
+    const styleClass =
+        ['large', 'medium', 'small', 'inline', 'text'].find((s) => domlinkblocks.classList.contains(s)) ?? 'large'
+    const hasTitles = domlinkblocks.classList.contains('titles')
+    const fontSize = getComputedStyle(domlinkblocks).fontSize
+    const styleKey = `${styleClass}|${hasTitles ? 't' : 'n'}|${fontSize}`
+    if (styleKey !== lastLayoutStyleKey) {
+        lastLayoutStyleKey = styleKey
+        lastItemHeight = 0
+        lastRowGap = 0
+    }
+
+    const currentHeight = measureSelectedGroup()
+    const list = domlinkblocks.querySelector<HTMLElement>('.link-group:not(.pinned) > .link-list')
+    let currentLinkCount = 0
+    if (list) {
+        const items = list.querySelectorAll<HTMLElement>('.link')
+        currentLinkCount = items.length
+        for (const item of items) {
+            if (item.offsetHeight > lastItemHeight) {
+                lastItemHeight = item.offsetHeight
+            }
+        }
+        if (items.length > 0) {
+            const listStyles = getComputedStyle(list)
+            lastRowGap = Number.parseFloat(listStyles.rowGap) || 0
+        }
+    }
+
+    if (totalCachedLinks === 0 && currentLinkCount === 0) {
+        domlinkblocks.classList.remove('addon-slot-scrollable')
+        domlinkblocks.style.removeProperty('--addon-group-slot-height')
+        domlinkblocks.style.removeProperty('--addon-group-slot-max-height')
+        return
+    }
+
+    const row = Number.parseInt(document.documentElement.style.getPropertyValue('--links-row') || '6', 10) || 6
+    const twoRowTarget = estimateFixedSlotHeight(lastItemHeight, lastRowGap, MAX_VISIBLE_LINK_ROWS)
+    const maxViewportSlot = measureMaxSlotHeight()
+    let slotCap = twoRowTarget > 0 ? twoRowTarget : currentHeight
+    if (currentLinkCount <= row * MAX_VISIBLE_LINK_ROWS && currentHeight > slotCap) {
+        slotCap = currentHeight
+    }
+    if (Number.isFinite(maxViewportSlot)) {
+        slotCap = Math.min(slotCap, maxViewportSlot)
+    }
+
+    applySlotHeight(slotCap, currentHeight)
 }
 
 function measureSelectedGroup(): number {
@@ -533,26 +696,49 @@ function measureSelectedGroup(): number {
         return 0
     }
 
-    const previous = domlinkblocks.style.getPropertyValue('--addon-group-slot-height')
+    const previousHeight = domlinkblocks.style.getPropertyValue('--addon-group-slot-height')
+    const previousMax = domlinkblocks.style.getPropertyValue('--addon-group-slot-max-height')
+    const wasScrollable = domlinkblocks.classList.contains('addon-slot-scrollable')
+
+    domlinkblocks.classList.remove('addon-slot-scrollable')
+    domlinkblocks.style.removeProperty('--addon-group-slot-max-height')
     domlinkblocks.style.setProperty('--addon-group-slot-height', '0px')
     const height = group.offsetHeight
 
-    if (previous) {
-        domlinkblocks.style.setProperty('--addon-group-slot-height', previous)
+    if (previousHeight) {
+        domlinkblocks.style.setProperty('--addon-group-slot-height', previousHeight)
     } else {
         domlinkblocks.style.removeProperty('--addon-group-slot-height')
+    }
+    if (previousMax) {
+        domlinkblocks.style.setProperty('--addon-group-slot-max-height', previousMax)
+    }
+    if (wasScrollable) {
+        domlinkblocks.classList.add('addon-slot-scrollable')
     }
 
     return height
 }
 
-function applySlotHeight(height: number): void {
-    if (!domlinkblocks || height <= 0) {
+function applySlotHeight(slotCap: number, currentNaturalHeight: number): void {
+    if (!domlinkblocks) {
         return
     }
 
-    slotHeight = height
-    domlinkblocks.style.setProperty('--addon-group-slot-height', `${height}px`)
+    const needsScroll = slotCap > 0 && currentNaturalHeight > slotCap + 4
+    if (needsScroll) {
+        domlinkblocks.style.setProperty('--addon-group-slot-max-height', `${slotCap}px`)
+        domlinkblocks.classList.add('addon-slot-scrollable')
+    } else {
+        domlinkblocks.classList.remove('addon-slot-scrollable')
+        domlinkblocks.style.removeProperty('--addon-group-slot-max-height')
+    }
+
+    if (slotCap > 0) {
+        domlinkblocks.style.setProperty('--addon-group-slot-height', `${slotCap}px`)
+    } else {
+        domlinkblocks.style.removeProperty('--addon-group-slot-height')
+    }
 }
 
 function readCollapsed(): boolean {

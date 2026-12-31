@@ -412,19 +412,35 @@ function createIcons(local: Local): void {
     }, 400)
 }
 
-function initRows(row: number, style: string): void {
-    const sizes = {
-        large: { width: 4.8, gap: 2.3 },
-        medium: { width: 3.5, gap: 2 },
-        small: { width: 2.5, gap: 2 },
-        inline: { width: 11, gap: 2 },
-        text: { width: 5, gap: 2 }, // arbitrary width because width is auto
+export function computeLinksWidthEm(row: number, style: string, titles = false): number {
+    const safeRow = Math.max(1, Math.round(Number.isFinite(row) ? row : 6))
+    switch (style) {
+        case 'large': {
+            const gap = titles ? 0.72 : 0.3
+            return Math.ceil((safeRow * 6.8 + (safeRow - 1) * gap) * 100) / 100 + 0.15
+        }
+        case 'medium': {
+            const gap = titles ? 0.72 : 0.2
+            return Math.ceil((safeRow * 5.1 + (safeRow - 1) * gap) * 100) / 100 + 0.15
+        }
+        case 'small': {
+            return Math.ceil((safeRow * 2.5 + (safeRow - 1) * 1.5) * 100) / 100 + 0.15
+        }
+        case 'inline':
+            return Math.ceil((11 + 2) * safeRow)
+        case 'text':
+            return Math.ceil((5 + 2) * safeRow)
+        default:
+            return Math.ceil(6.8 * safeRow)
     }
+}
 
-    if (style in sizes) {
-        const { width, gap } = sizes[style as keyof typeof sizes]
-        document.documentElement.style.setProperty('--links-width', `${Math.ceil((width + gap) * row)}em`)
-    }
+function initRows(row: number, style: string): void {
+    const safeRow = Math.max(1, Math.round(Number.isFinite(row) ? row : 6))
+    const titles = domlinkblocks?.classList.contains('titles') ?? false
+    document.documentElement.style.setProperty('--links-row', `${safeRow}`)
+    document.documentElement.style.setProperty('--links-width', `${computeLinksWidthEm(safeRow, style, titles)}em`)
+    document.dispatchEvent(new CustomEvent('addon-links-layout-changed'))
 }
 
 //	Select All
@@ -475,6 +491,21 @@ function removeSelectAll(): void {
 // Updates
 
 export async function linksUpdate(update: LinksUpdate): Promise<void> {
+    const keys = Object.keys(update)
+    if (update.row && keys.length === 1) {
+        setRows(update.row)
+        return
+    }
+    if (update.iconradius !== undefined && keys.length === 1) {
+        eventDebounce({ linkiconradius: update.iconradius }) // saving
+        setRadius(update.iconradius)
+        return
+    }
+    if (update.styles && keys.length === 1) {
+        await setLinkStyle(update.styles)
+        return
+    }
+
     let data = await storage.sync.get()
 
     if (update.addLinks) {
@@ -938,17 +969,33 @@ function setOpenInNewTab(newtab: boolean, data: Sync): Sync {
 }
 
 async function setLinkStyle(styles: { style?: string; titles?: boolean; backgrounds?: boolean }): Promise<void> {
-    const data = await storage.sync.get()
     const style = styles.style ?? 'large'
     const { titles } = styles
     const { backgrounds } = styles
+    const wasText = domlinkblocks?.className.includes('text')
+    const currentRow = Number.parseInt(document.documentElement.style.getPropertyValue('--links-row') || '6', 10)
 
     if (styles.style && isLinkStyle(style)) {
-        const wasText = domlinkblocks?.className.includes('text')
-
         domlinkblocks.classList.remove('large', 'medium', 'small', 'inline', 'text')
         domlinkblocks.classList.add(style)
+        initRows(currentRow, style)
+    }
 
+    if (typeof titles === 'boolean') {
+        document.getElementById('b_showtitles')?.classList?.toggle('on', titles)
+        domlinkblocks.classList.toggle('titles', titles)
+        const activeStyle = [...domlinkblocks.classList].filter(isLinkStyle)[0] ?? 'large'
+        initRows(currentRow, activeStyle)
+    }
+
+    if (typeof backgrounds === 'boolean') {
+        document.getElementById('b_showbackgrounds')?.classList?.toggle('on', backgrounds)
+        domlinkblocks.classList.toggle('backgrounds', backgrounds)
+    }
+
+    const data = await storage.sync.get()
+
+    if (styles.style && isLinkStyle(style)) {
         data.linkstyle = style
         storage.sync.set({ linkstyle: style })
 
@@ -966,17 +1013,11 @@ async function setLinkStyle(styles: { style?: string; titles?: boolean; backgrou
     if (typeof titles === 'boolean') {
         data.linktitles = titles
         storage.sync.set({ linktitles: titles })
-
-        document.getElementById('b_showtitles')?.classList?.toggle('on', titles)
-        domlinkblocks.classList.toggle('titles', titles)
     }
 
     if (typeof backgrounds === 'boolean') {
         data.linkbackgrounds = backgrounds
         storage.sync.set({ linkbackgrounds: backgrounds })
-
-        document.getElementById('b_showbackgrounds')?.classList?.toggle('on', backgrounds)
-        domlinkblocks.classList.toggle('backgrounds', backgrounds)
     }
 }
 

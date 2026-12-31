@@ -84,7 +84,6 @@ let pendingSeed = ''
 let spotlightMod: SpotlightModule | null = null
 let spotlightLoad: Promise<SpotlightModule> | null = null
 let pomodoroFadeTimer: ReturnType<typeof setTimeout> | undefined
-let popupWaits = 0
 let firstRunHintEl: HTMLButtonElement | null = null
 let hasAnyLinkCached = true
 
@@ -352,30 +351,58 @@ function watchWidgetState(): void {
     watchPopupLayout()
 }
 
+export function computeQuotesClearancePx(
+    quotesHeight: number,
+    bottomOffsetPx: number,
+    minGapPx = 40,
+): number {
+    if (!Number.isFinite(quotesHeight) || quotesHeight <= 0) {
+        return 0
+    }
+    return Math.ceil(quotesHeight + Math.max(0, bottomOffsetPx) + minGapPx)
+}
+
+function syncQuotesClearance(): void {
+    const iface = document.getElementById('interface')
+    const quotes = document.getElementById('quotes_container')
+    if (!iface) {
+        return
+    }
+
+    if (quotes && !quotes.classList.contains('hidden') && quotes.offsetHeight > 0) {
+        const bottomOffsetPx = Math.round(1.1 * bodyFontPx())
+        const clearance = computeQuotesClearancePx(quotes.offsetHeight, bottomOffsetPx, 40)
+        const nextValue = `${clearance}px`
+        if (iface.style.getPropertyValue('--addon-quotes-clearance') !== nextValue) {
+            iface.style.setProperty('--addon-quotes-clearance', nextValue)
+            document.dispatchEvent(new CustomEvent('addon-quotes-clearance-changed'))
+        }
+        return
+    }
+
+    if (iface.style.getPropertyValue('--addon-quotes-clearance')) {
+        iface.style.removeProperty('--addon-quotes-clearance')
+        document.dispatchEvent(new CustomEvent('addon-quotes-clearance-changed'))
+    }
+}
+
 const POPUP_GAP = 12
 let popupLayoutQueued = false
 
 function watchPopupLayout(): void {
     const popup = document.getElementById('popup')
-    // Scripts can run before the end of the page, where the popup sits, is parsed
-    if (!popup) {
-        if (popupWaits < 40) {
-            popupWaits++
-            globalThis.setTimeout(watchPopupLayout, 50)
+    if (popup) {
+        const publish = (): void => {
+            // On body, because the quotes element gets replaced during startup
+            const height = popup.classList.contains('shown') ? popup.offsetHeight : 0
+            document.body.style.setProperty('--addon-popup-height', `${height}px`)
+            queuePopupLayout()
         }
-        return
-    }
 
-    const publish = (): void => {
-        // On body, because the quotes element gets replaced during startup
-        const height = popup.classList.contains('shown') ? popup.offsetHeight : 0
-        document.body.style.setProperty('--addon-popup-height', `${height}px`)
-        queuePopupLayout()
+        publish()
+        new ResizeObserver(publish).observe(popup)
+        new MutationObserver(publish).observe(popup, { attributes: true, attributeFilter: ['class'] })
     }
-
-    publish()
-    new ResizeObserver(publish).observe(popup)
-    new MutationObserver(publish).observe(popup, { attributes: true, attributeFilter: ['class'] })
 
     const linkblocks = document.getElementById('linkblocks')
     if (linkblocks) {
@@ -391,9 +418,17 @@ function watchPopupLayout(): void {
     const quotes = document.getElementById('quotes_container')
     if (quotes) {
         new ResizeObserver(queuePopupLayout).observe(quotes)
+        new MutationObserver(queuePopupLayout).observe(quotes, {
+            attributes: true,
+            attributeFilter: ['class'],
+            childList: true,
+            subtree: true,
+        })
     }
 
     globalThis.addEventListener('resize', queuePopupLayout, { passive: true })
+    syncQuotesClearance()
+    queuePopupLayout()
 }
 
 function queuePopupLayout(): void {
@@ -420,6 +455,8 @@ function placeAroundPopup(): void {
     body.style.removeProperty('--addon-quotes-left')
     body.style.removeProperty('--addon-quotes-right')
     body.style.removeProperty('--addon-quotes-bottom')
+
+    syncQuotesClearance()
 
     if (!popup?.classList.contains('shown')) {
         body.style.setProperty('--addon-group-lift', '0px')
