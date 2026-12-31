@@ -135,9 +135,60 @@ export async function quickLinks(init?: LinksInit, event?: LinksUpdate): Promise
         await initBookmarkSync(sync)
     }
 
+    if (repairLinkGroupParents(sync)) {
+        void storage.sync.set(sync)
+    }
+
     initGroups(sync, !!init)
     initRows(sync.linksrow, sync.linkstyle)
     initblocks(sync, local)
+}
+
+export function repairLinkGroupParents(data: Sync): boolean {
+    let changed = false
+    const rawGroups = Array.isArray(data.linkgroups?.groups) ? data.linkgroups.groups : []
+    const groups = rawGroups.filter((group) => typeof group === 'string' && group.length > 0)
+    if (groups.length === 0) {
+        groups.push('default')
+        changed = true
+    } else if (groups.length !== rawGroups.length) {
+        changed = true
+    }
+    data.linkgroups.groups = groups
+
+    const synced = Array.isArray(data.linkgroups?.synced) ? data.linkgroups.synced : []
+    const editableGroups = groups.filter((group) => !synced.includes(group))
+    if (!data.linkgroups.selected || !groups.includes(data.linkgroups.selected)) {
+        data.linkgroups.selected = editableGroups[0] ?? groups[0]
+        changed = true
+    }
+
+    const folderIds = new Set<string>()
+    for (const value of Object.values(data)) {
+        if (isLink(value) && value.folder === true) {
+            folderIds.add(value._id)
+        }
+    }
+
+    const fallbackParent = editableGroups.includes('default') ? 'default' : (editableGroups[0] ?? 'default')
+
+    for (const value of Object.values(data)) {
+        if (!isLink(value)) {
+            continue
+        }
+        const parent = value.parent
+        const isValidGroup = typeof parent === 'string' && parent.length > 0 && groups.includes(parent)
+        const isValidFolder = typeof parent === 'string' && folderIds.has(parent)
+        if (!isValidGroup && !isValidFolder) {
+            if (!groups.includes(fallbackParent)) {
+                groups.push(fallbackParent)
+            }
+            value.parent = fallbackParent
+            changed = true
+        }
+    }
+
+    return changed
 }
 
 // Initialisation
@@ -496,13 +547,32 @@ function linkSubmission(args: SubmitLink | SubmitFolder, data: Sync): Sync {
     const type = args.type
     let newlinks: Link[] = []
 
+    const groups = data.linkgroups.groups.filter((g) => typeof g === 'string' && g.length > 0)
+    if (groups.length === 0) {
+        groups.push('default')
+    }
+    const synced = data.linkgroups.synced ?? []
+    const editableGroups = groups.filter((g) => !synced.includes(g))
+
+    const resolveTargetGroup = (requested?: string): string => {
+        if (requested && groups.includes(requested) && !synced.includes(requested)) {
+            return requested
+        }
+        if (editableGroups.length > 0) {
+            return editableGroups[0]
+        }
+        if (!groups.includes('default')) {
+            groups.push('default')
+        }
+        return 'default'
+    }
+
     if (type === 'link') {
         for (const link of args.links) {
             newlinks.push(validateLink(
                 link.title,
                 link.url,
-                // if no group is specified, adds to the selected one
-                link.group || data.linkgroups.selected,
+                resolveTargetGroup(link.group || data.linkgroups.selected),
             ))
         }
     }
@@ -520,20 +590,25 @@ function linkSubmission(args: SubmitLink | SubmitFolder, data: Sync): Sync {
         }
     }
 
-    // Adds parent if missing from link validation
+    data.linkgroups.groups = groups
+    let selectedChanged = false
+    if (
+        !data.linkgroups.selected || !groups.includes(data.linkgroups.selected) ||
+        synced.includes(data.linkgroups.selected)
+    ) {
+        data.linkgroups.selected = resolveTargetGroup(data.linkgroups.selected)
+        selectedChanged = true
+    }
+
     for (const link of newlinks) {
-        const noParents = link.parent === undefined
-        const { selected, synced } = data.linkgroups
-
-        if (noParents && synced.includes(selected)) {
-            link.parent = ''
-            data.linkgroups.selected = ''
-            initGroups(data)
-        } else if (noParents) {
-            link.parent = selected
+        if (typeof link.parent !== 'string' || link.parent.length === 0) {
+            link.parent = data.linkgroups.selected
         }
-
         data[link._id] = link
+    }
+
+    if (selectedChanged) {
+        initGroups(data)
     }
 
     const newsync = correctLinksOrder(data)

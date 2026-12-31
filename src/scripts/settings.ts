@@ -2,7 +2,7 @@ import { darkmode, favicon, pageControl, tabTitle, textShadow } from './features
 import { customFont, fontIsAvailableInSubset, systemfont } from './features/fonts.ts'
 import { backgroundUpdate, initBackgroundOptions, toggleMuteStatus } from './features/backgrounds/index.ts'
 import { buildBackgroundUrls, parseUrlList } from './features/backgrounds/urls.ts'
-import { changeGroupTitle, initGroups } from './features/links/groups.ts'
+import { initGroups } from './features/links/groups.ts'
 import { synchronization } from './features/synchronization/index.ts'
 import { moveElements } from './features/move/index.ts'
 import { hideElements } from './features/hide.ts'
@@ -1224,7 +1224,7 @@ async function switchLangs(nextLang: Langs): Promise<void> {
 
     data.lang = nextLang
     clock(data)
-    changeGroupTitle({ old: '', new: '' }, data)
+    initGroups(data)
     weather({ sync: data, lastWeather: local.lastWeather })
     quotes({ sync: data, local })
     tabTitle(data.tabtitle)

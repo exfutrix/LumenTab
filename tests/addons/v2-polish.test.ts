@@ -49,6 +49,8 @@ import { resolveLauncherKey, shouldFocusCleanPage } from '../../src/scripts/addo
 import { setTranslationCache, tradThis, traduction } from '../../src/scripts/utils/translations.ts'
 import { PROVIDERS } from '../../src/scripts/features/backgrounds/providers.ts'
 import { addonText } from '../../src/scripts/addons/addon-i18n.ts'
+import { changeGroupTitle } from '../../src/scripts/features/links/groups.ts'
+import { repairLinkGroupParents } from '../../src/scripts/features/links/index.ts'
 import type { Local } from '../../src/types/local.ts'
 
 Deno.test('Spotlight safe math evaluator computes expressions without eval', () => {
@@ -684,4 +686,79 @@ Deno.test('Compatibility: addon i18n follows zh/en and settings keep only Spotli
     assertEquals(settingsHtml.includes('id="i_sb"'), false)
     assertEquals(settingsHtml.includes('id="i_sbsuggestions"'), false)
     assertEquals(settingsHtml.includes('id="i_sbplaceholder"'), false)
+})
+
+Deno.test('Links group guard prevents empty rename corruption and self-heals orphaned links', () => {
+    const data = structuredClone(SYNC_DEFAULT)
+    data.linkgroups = {
+        on: true,
+        selected: 'default',
+        groups: ['default'],
+        pinned: [],
+        synced: [],
+    }
+    changeGroupTitle({ old: '', new: '' }, data)
+    assertEquals(data.linkgroups.groups, ['default'])
+    assertEquals(data.linkgroups.selected, 'default')
+
+    const broken = structuredClone(SYNC_DEFAULT)
+    broken.linkgroups = {
+        on: true,
+        selected: '',
+        groups: ['default', 'work', ''],
+        pinned: [],
+        synced: [],
+    }
+    broken['linksfolder1'] = {
+        _id: 'linksfolder1',
+        folder: true,
+        order: 0,
+        parent: 'default',
+        title: 'Tools',
+    }
+    broken['linkschild1'] = {
+        _id: 'linkschild1',
+        order: 0,
+        parent: 'linksfolder1',
+        title: 'MDN',
+        url: 'https://developer.mozilla.org/',
+    }
+    broken['linksorphan1'] = {
+        _id: 'linksorphan1',
+        order: 1,
+        parent: '',
+        title: 'GitHub',
+        url: 'https://github.com/',
+    }
+    broken['linksorphan2'] = {
+        _id: 'linksorphan2',
+        order: 2,
+        parent: undefined,
+        title: 'Bilibili',
+        url: 'https://www.bilibili.com/',
+    }
+    broken['linksorphan3'] = {
+        _id: 'linksorphan3',
+        order: 3,
+        parent: 'deleted-group',
+        title: 'Zhihu',
+        url: 'https://www.zhihu.com/',
+    }
+    broken['linkscustom1'] = {
+        _id: 'linkscustom1',
+        order: 0,
+        parent: 'work',
+        title: 'Linear',
+        url: 'https://linear.app/',
+    }
+
+    assertEquals(repairLinkGroupParents(broken), true)
+    assertEquals(broken.linkgroups.groups, ['default', 'work'])
+    assertEquals(broken.linkgroups.selected, 'default')
+    assertEquals((broken['linkschild1'] as LinkElem).parent, 'linksfolder1')
+    assertEquals((broken['linksorphan1'] as LinkElem).parent, 'default')
+    assertEquals((broken['linksorphan2'] as LinkElem).parent, 'default')
+    assertEquals((broken['linksorphan3'] as LinkElem).parent, 'default')
+    assertEquals((broken['linkscustom1'] as LinkElem).parent, 'work')
+    assertEquals(repairLinkGroupParents(broken), false)
 })

@@ -137,6 +137,11 @@ export function toggleGroups(on: boolean, data: Sync): Sync {
 export function changeGroupTitle(title: { old: string; new: string }, data: Sync): Sync {
     const index = data.linkgroups.groups.indexOf(title.old)
 
+    if (!title.old || !title.new || index === -1) {
+        initGroups(data)
+        return data
+    }
+
     for (const link of getLinksInGroup(data, title.old)) {
         data[link._id] = {
             ...link,
