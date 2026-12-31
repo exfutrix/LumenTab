@@ -822,7 +822,8 @@ Deno.test('Retest tail fixes: drawer perf CSS, dark-ink gear fill, and addon-lin
     const settingsCss = await Deno.readTextFile(new URL('../../src/styles/settings/global.css', import.meta.url))
     const asideBlock = settingsCss.match(/aside\s*\{[^}]*\}/)?.[0] ?? ''
     assertEquals(asideBlock.includes('visibility: hidden'), false)
-    assertEquals(settingsCss.includes('content-visibility: auto;'), true)
+    assertEquals(asideBlock.includes('contain: layout style paint;'), true)
+    assertEquals(settingsCss.includes('content-visibility: auto'), false)
     assertEquals(settingsCss.includes('translate3d(-100%, 0, 0)'), true)
 
     const oklchCss = await Deno.readTextFile(new URL('../../src/styles/addons/oklch-guard.css', import.meta.url))
@@ -850,4 +851,29 @@ Deno.test('Quick Add Scheme A styles keep 4x2 grid, no textarea resize, and cust
     assertEquals(css.includes('.addon-qa-tab-capsule'), true)
     assertEquals(css.includes('#addon-spotlight-list::-webkit-scrollbar-button'), true)
     assertEquals(css.includes('.addon-spot-avatar'), true)
+})
+
+Deno.test('Settings drawer redesign: zh-CN polish and liquid-glass stylesheet hooks', async () => {
+    const langs = await Deno.readTextFile(new URL('../../src/scripts/langs.ts', import.meta.url))
+    assertEquals(langs.includes("'zh-CN': '简体中文'"), true)
+
+    const zh = JSON.parse(
+        await Deno.readTextFile(new URL('../../_locales/zh-CN/translations.json', import.meta.url)),
+    ) as Record<string, string>
+    assertEquals(zh['Simple'], '单列')
+    assertEquals(zh['Alarm volume'], '闹钟音量')
+    assertEquals(zh['Default time'], '专注时长')
+    assertEquals(zh['Approximate'], '大致位置')
+    assertEquals(zh['Left'], '左对齐')
+    assertEquals(zh['Shadow'], '文字阴影')
+    assertEquals(zh['Open search in new tab'], '在新标签页打开搜索结果')
+
+    const settingsCss = await Deno.readTextFile(new URL('../../src/styles/addons/settings-panel.css', import.meta.url))
+    assertEquals(settingsCss.includes('.addon-set-tabs'), true)
+    assertEquals(settingsCss.includes('.addon-set-tab-capsule'), true)
+    assertEquals(settingsCss.includes('body.addon-settings-open #show-settings'), true)
+    assertEquals(settingsCss.includes('#b_reset-first'), true)
+    assertEquals(settingsCss.includes('#settings::-webkit-scrollbar-button'), true)
+    const headerBlock = settingsCss.match(/\.addon-set-header\s*\{[^}]*\}/)?.[0] ?? ''
+    assertEquals(headerBlock.includes('backdrop-filter'), false)
 })

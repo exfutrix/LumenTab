@@ -1,0 +1,501 @@
+/* Addon: liquid-glass Settings drawer skin, 4-tab capsule nav, search, and control polish */
+
+#settings {
+    --set-bg: rgb(20 23 30 / 0.86);
+    --set-header-bg: rgb(22 25 33 / 0.96);
+    --set-card: rgb(255 255 255 / 0.055);
+    --set-surface: rgb(255 255 255 / 0.085);
+    --set-surface-hover: rgb(255 255 255 / 0.14);
+    --set-border: rgb(255 255 255 / 0.12);
+    --set-divider: rgb(255 255 255 / 0.08);
+    --set-capsule-bg: rgb(255 255 255 / 0.18);
+    --set-capsule-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 2px 8px rgb(0 0 0 / 0.22);
+    --set-accent: var(--addon-accent-adaptive, oklch(0.74 0.085 225));
+    --set-focus-ring: color-mix(in oklch, transparent 70%, var(--set-accent));
+    --set-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e5e9f0' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
+    padding: 0 18px 28px;
+    background-color: var(--set-bg);
+    border-left: 1px solid var(--set-border);
+    box-shadow: -12px 0 36px rgb(0 0 0 / 0.24);
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+}
+
+html[data-theme='light'] #settings {
+    --set-bg: rgb(246 248 252 / 0.9);
+    --set-header-bg: rgb(246 248 252 / 0.96);
+    --set-card: rgb(255 255 255 / 0.82);
+    --set-surface: rgb(15 23 42 / 0.055);
+    --set-surface-hover: rgb(15 23 42 / 0.1);
+    --set-border: rgb(15 23 42 / 0.1);
+    --set-divider: rgb(15 23 42 / 0.075);
+    --set-capsule-bg: rgb(255 255 255 / 0.96);
+    --set-capsule-shadow: 0 2px 8px rgb(15 23 42 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.95);
+    --set-accent: oklch(0.56 0.11 240);
+    --set-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23334155' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
+    box-shadow: -12px 0 38px rgb(15 23 42 / 0.14);
+}
+
+/* Hide floating bottom-right gear while Settings is open so it never covers controls */
+body.addon-settings-open #show-settings {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+/* Slim rounded scrollbar */
+#settings::-webkit-scrollbar {
+    width: 6px;
+}
+
+#settings::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+#settings::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+#settings::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: rgb(127 134 148 / 0.28);
+}
+
+#settings::-webkit-scrollbar-thumb:hover {
+    background: rgb(127 134 148 / 0.46);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+    #settings {
+        scrollbar-width: thin;
+        scrollbar-color: rgb(127 134 148 / 0.28) transparent;
+    }
+}
+
+#interface.pushed {
+    transform: translate3d(-100px, 0, 0);
+}
+
+/* Sticky drawer header, 4-tab capsule nav, and search filter */
+.addon-set-header {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0 -18px 14px;
+    padding: 14px 18px 12px;
+    background: var(--set-header-bg);
+    border-bottom: 1px solid var(--set-divider);
+}
+
+.addon-set-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.addon-set-topbar h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+}
+
+.addon-set-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--set-border);
+    border-radius: 999px;
+    background: var(--set-surface);
+    color: inherit;
+    font-size: 13px;
+    opacity: 0.78;
+    cursor: pointer;
+}
+
+.addon-set-close:hover {
+    opacity: 1;
+    background: var(--set-surface-hover);
+}
+
+.addon-set-tabs {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--set-surface);
+    border: 1px solid var(--set-border);
+}
+
+.addon-set-tab-capsule {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    border-radius: 999px;
+    background: var(--set-capsule-bg);
+    box-shadow: var(--set-capsule-shadow);
+    pointer-events: none;
+    opacity: 0;
+}
+
+.addon-set-tab-capsule.is-ready {
+    opacity: 1;
+}
+
+.addon-set-tab {
+    position: relative;
+    z-index: 1;
+    height: 30px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    opacity: 0.68;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.addon-set-tab:hover {
+    opacity: 0.94;
+}
+
+.addon-set-tab.is-active {
+    opacity: 1;
+}
+
+.addon-set-search-wrap {
+    display: flex;
+}
+
+#addon-set-search {
+    width: 100%;
+    max-width: none;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--set-border);
+    border-radius: 10px;
+    background: var(--set-surface);
+    color: inherit;
+    font-family: inherit;
+    font-size: 13px;
+    outline: 0;
+    box-sizing: border-box;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+#addon-set-search::placeholder {
+    color: inherit;
+    opacity: 0.45;
+}
+
+#addon-set-search:focus {
+    border-color: var(--set-accent);
+    box-shadow: 0 0 0 3px var(--set-focus-ring);
+}
+
+.addon-set-empty {
+    margin: 28px 0;
+    text-align: center;
+    font-size: 13px;
+    opacity: 0.56;
+}
+
+.addon-set-empty[hidden] {
+    display: none;
+}
+
+/* Tab visibility & search filtering */
+#settings[data-active-tab='look']:not(.addon-set-searching) [data-addon-tab]:not([data-addon-tab='look']),
+#settings[data-active-tab='widgets']:not(.addon-set-searching) [data-addon-tab]:not([data-addon-tab='widgets']),
+#settings[data-active-tab='search']:not(.addon-set-searching) [data-addon-tab]:not([data-addon-tab='search']),
+#settings[data-active-tab='general']:not(.addon-set-searching) [data-addon-tab]:not([data-addon-tab='general']) {
+    display: none;
+}
+
+#settings.addon-set-searching [data-addon-tab]:not(.addon-set-match) {
+    display: none;
+}
+
+#settings.addon-set-searching .param .wrapper:not(.addon-set-match) {
+    display: none;
+}
+
+#settings.addon-set-searching .param hr {
+    display: none;
+}
+
+/* Section titles & glass cards */
+#settings .settings-title {
+    margin: 18px 2px 8px;
+    padding: 0;
+}
+
+#settings .settings-title h2 {
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    opacity: 0.82;
+}
+
+#settings .param {
+    padding: 10px 14px;
+    border-radius: 16px;
+    background: var(--set-card);
+    border: 1px solid var(--set-border);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+
+html[data-theme='light'] #settings .param {
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 3px rgb(15 23 42 / 0.04);
+}
+
+#settings hr {
+    margin: 9px 0;
+    border-bottom-color: var(--set-divider);
+}
+
+/* Quick link manager shortcut */
+.addon-set-link-mgr-row {
+    padding: 2px 0;
+}
+
+.addon-set-link-mgr-btn {
+    width: 100%;
+    height: 34px;
+    padding: 0 12px;
+    border: 1px solid color-mix(in oklch, transparent 58%, var(--set-accent));
+    border-radius: 11px;
+    background: color-mix(in oklch, transparent 84%, var(--set-accent));
+    color: inherit;
+    font-size: 13px;
+    font-weight: 550;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.addon-set-link-mgr-btn:hover {
+    background: color-mix(in oklch, transparent 74%, var(--set-accent));
+}
+
+/* Refined controls: selects with chevrons, inputs, switches, color swatch */
+#settings select,
+#settings input[type='text'],
+#settings input[type='url'],
+#settings input[type='number'] {
+    height: 32px;
+    border: 1px solid var(--set-border);
+    border-radius: 10px;
+    background-color: var(--set-surface);
+    color: inherit;
+    font-size: 13px;
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+#settings select {
+    padding-inline: 11px 28px;
+    background-image: var(--set-chevron);
+    background-position: right 9px center;
+    background-repeat: no-repeat;
+    background-size: 12px;
+    cursor: pointer;
+}
+
+#settings select:hover,
+#settings input[type='text']:hover,
+#settings input[type='url']:hover,
+#settings input[type='number']:hover {
+    background-color: var(--set-surface-hover);
+}
+
+#settings select:focus-visible,
+#settings input[type='text']:focus-visible,
+#settings input[type='url']:focus-visible,
+#settings input[type='number']:focus-visible {
+    outline: 0;
+    border-color: var(--set-accent);
+    box-shadow: 0 0 0 3px var(--set-focus-ring);
+}
+
+#pomodoro_options input[type='number'] {
+    max-width: 72px;
+    text-align: center;
+}
+
+/* Color swatch border so #ffffff never disappears on light cards */
+#settings .color-button button {
+    height: 32px;
+    border: 1px solid var(--set-border);
+    border-radius: 10px;
+    box-shadow: inset 0 0 0 1px rgb(15 23 42 / 0.1);
+}
+
+/* Hairline liquid-glass range sliders with live numeric readouts */
+.addon-set-range-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    max-width: 178px;
+    min-width: 0;
+    justify-content: flex-end;
+}
+
+#settings .addon-set-range-wrap input[type='range'] {
+    flex: 1;
+    min-width: 84px;
+    max-width: 136px;
+}
+
+.addon-set-range-val {
+    min-width: 38px;
+    text-align: right;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.56;
+    white-space: nowrap;
+}
+
+#settings input[type='range'] {
+    background-color: transparent;
+    padding-left: 0;
+}
+
+#settings input[type='range']::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background:
+        linear-gradient(var(--set-accent), var(--set-accent)) 0 / var(--sx) 100% no-repeat,
+        var(--set-surface-hover);
+}
+
+#settings input[type='range']::-webkit-slider-thumb {
+    height: 16px;
+    width: 16px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.28);
+    margin-top: -6px;
+}
+
+#settings input[type='range']::-moz-range-track {
+    height: 4px;
+    border-radius: 999px;
+    background:
+        linear-gradient(var(--set-accent), var(--set-accent)) 0 / var(--sx) 100% no-repeat,
+        var(--set-surface-hover);
+}
+
+#settings input[type='range']::-moz-range-thumb {
+    height: 16px;
+    width: 16px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.28);
+}
+
+/* Destructive Reset button */
+#settings #b_reset-first {
+    color: #fca5a5;
+    background-color: rgb(239 68 68 / 0.16);
+    border: 1px solid rgb(239 68 68 / 0.28);
+}
+
+#settings #b_reset-first:hover {
+    background-color: rgb(239 68 68 / 0.28);
+}
+
+html[data-theme='light'] #settings #b_reset-first {
+    color: #dc2626;
+    background-color: rgb(239 68 68 / 0.1);
+    border-color: rgb(239 68 68 / 0.22);
+}
+
+html[data-theme='light'] #settings #b_reset-first:hover {
+    background-color: rgb(239 68 68 / 0.18);
+}
+
+/* Collapsible raw JSON & cleaner CSS editor */
+.addon-set-json-toggle {
+    width: 100%;
+    height: 32px;
+    margin: 6px 0 8px;
+    padding: 0 12px;
+    border: 1px solid var(--set-border);
+    border-radius: 10px;
+    background: var(--set-surface);
+    color: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    opacity: 0.78;
+    cursor: pointer;
+}
+
+.addon-set-json-toggle:hover {
+    opacity: 1;
+    background: var(--set-surface-hover);
+}
+
+#settings #settings-management:not(.is-json-open) #settings-data,
+#settings #settings-management:not(.is-json-open) #settings-changes-options {
+    display: none;
+}
+
+#settings #settings-data {
+    resize: none;
+    border: 1px solid var(--set-border);
+    background-color: var(--set-surface);
+}
+
+#settings .prism-code-editor {
+    min-height: 112px;
+    border: 1px solid var(--set-border);
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+#settings-footer {
+    margin: 28px auto 12px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .addon-set-tab-capsule.is-ready {
+        transition:
+            transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+            width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+            height 220ms cubic-bezier(0.22, 1, 0.36, 1),
+            opacity 140ms ease;
+    }
+}
+
+@media screen and (max-width: 600px) {
+    #settings {
+        border-left: 0;
+        padding: 0 12px 24px;
+    }
+
+    #settings:not(.shown) {
+        transform: translate3d(0, 0, 0);
+    }
+
+    .addon-set-header {
+        margin: 0 -12px 12px;
+        padding: 12px 12px 10px;
+    }
+}

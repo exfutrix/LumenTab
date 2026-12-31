@@ -34,6 +34,7 @@ import './addons/oklch-boot.ts'
 import './addons/soundscape-boot.ts'
 import './addons/corner-controls.ts'
 import './addons/pomodoro-focus.ts'
+import './addons/settings-panel.ts'
 
 try {
     startup()

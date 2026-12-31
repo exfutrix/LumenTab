@@ -57,7 +57,7 @@ export const langList = {
     vi: 'Tiếng Việt',
 
     // East Asia
-    'zh-CN': '中国简体中文',
+    'zh-CN': '简体中文',
     'zh-HK': '香港繁體中文',
     'zh-TW': '臺灣正體中文',
     'nan-Hant-TW': '臺灣台語（漢羅）',

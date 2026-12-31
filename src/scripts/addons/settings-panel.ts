@@ -1,0 +1,457 @@
+import { addonText } from './addon-i18n.ts'
+
+export type SettingsTabId = 'look' | 'widgets' | 'search' | 'general'
+
+const TAB_DEFS: ReadonlyArray<{ id: SettingsTabId; zh: string; en: string }> = [
+    { id: 'look', zh: '外观', en: 'Look' },
+    { id: 'widgets', zh: '组件', en: 'Widgets' },
+    { id: 'search', zh: '搜索', en: 'Search' },
+    { id: 'general', zh: '数据', en: 'Data' },
+]
+
+const SKIP_RANGE_VAL_IDS = new Set([
+    'sb-background-range',
+    'notes-background-range',
+])
+
+let mounted = false
+let activeTab: SettingsTabId = 'look'
+let headerEl: HTMLDivElement | null = null
+let titleEl: HTMLHeadingElement | null = null
+let closeBtnEl: HTMLButtonElement | null = null
+let tabsEl: HTMLDivElement | null = null
+let tabCapsuleEl: HTMLSpanElement | null = null
+let searchInputEl: HTMLInputElement | null = null
+let emptyEl: HTMLParagraphElement | null = null
+let linkMgrBtnEl: HTMLButtonElement | null = null
+let jsonToggleBtnEl: HTMLButtonElement | null = null
+const tabButtons = new Map<SettingsTabId, HTMLButtonElement>()
+const rangeUpdaters: Array<() => void> = []
+
+function isImeEvent(event: KeyboardEvent): boolean {
+    return Boolean(event.isComposing || event.keyCode === 229)
+}
+
+function formatRangeValue(input: HTMLInputElement): string {
+    const val = Number.parseFloat(input.value)
+    if (!Number.isFinite(val)) return input.value
+    const id = input.id
+    if (id === 'i_blur') return `${Math.round(val)}px`
+    if (id === 'i_bright') return `${Math.round(val * 100)}%`
+    if (id === 'i_fadein') return `${(val / 1000).toFixed(1)}s`
+    if (id === 'i_texture-opacity' || id === 'i_textshadow' || id === 'i_pmdr_volume') {
+        return `${Math.round(val * 100)}%`
+    }
+    if (id === 'i_texture-size' || id === 'i_pagewidth') return `${Math.round(val)}px`
+    if (id === 'i_linkiconradius') return `${Math.round(val)}px`
+    if (id === 'i_pagegap') return `${val}`
+    if (id === 'i_size' || id === 'i_clocksize' || id === 'i_greet_size' || id === 'i_noteswidth') {
+        return `${Number(val.toFixed(1))}`
+    }
+    return String(val)
+}
+
+function tagSectionPair(titleId: string, tab: SettingsTabId): void {
+    const settings = document.getElementById('settings')
+    if (!settings) return
+    const title = settings.querySelector<HTMLElement>(`#${titleId}`)
+    if (!title) return
+    // If title lives inside a dedicated `.as` dropdown wrapper, tag that wrapper
+    const parentAs = title.closest<HTMLElement>('.as')
+    if (parentAs && parentAs.parentElement === settings) {
+        parentAs.dataset.addonTab = tab
+        return
+    }
+    title.dataset.addonTab = tab
+    const next = title.nextElementSibling as HTMLElement | null
+    if (next && next.classList.contains('param')) {
+        next.dataset.addonTab = tab
+    }
+}
+
+function tagSettingsSections(settings: HTMLElement): void {
+    // Look & general preferences
+    tagSectionPair('general_title', 'look')
+    tagSectionPair('background_title', 'look')
+    tagSectionPair('fonts_title', 'look')
+    tagSectionPair('layout_title', 'look')
+
+    // Widgets
+    tagSectionPair('links_title', 'widgets')
+    tagSectionPair('time_title', 'widgets')
+    tagSectionPair('main_title', 'widgets')
+    tagSectionPair('notes_title', 'widgets')
+    tagSectionPair('quotes_title', 'widgets')
+    tagSectionPair('pomodoro_title', 'widgets')
+
+    // Search
+    tagSectionPair('searchbar_title', 'search')
+
+    // Data & advanced
+    tagSectionPair('css_title', 'general')
+    tagSectionPair('settings-management_title', 'general')
+
+    const resetCard = settings.querySelector<HTMLElement>('#reset-settings')
+    if (resetCard) resetCard.dataset.addonTab = 'general'
+
+    const footer = settings.querySelector<HTMLElement>('#settings-footer')
+    if (footer) footer.dataset.addonTab = 'general'
+}
+
+function placeTabCapsule(animate: boolean): void {
+    if (!tabsEl || !tabCapsuleEl) return
+    const target = tabButtons.get(activeTab)
+    if (!target) return
+    const width = target.offsetWidth
+    const height = target.offsetHeight
+    if (!width || !height) return
+
+    const apply = () => {
+        if (!tabCapsuleEl) return
+        tabCapsuleEl.style.width = `${width}px`
+        tabCapsuleEl.style.height = `${height}px`
+        tabCapsuleEl.style.transform = `translate3d(${target.offsetLeft}px, ${target.offsetTop}px, 0)`
+    }
+    if (!animate) {
+        tabCapsuleEl.classList.remove('is-ready')
+        apply()
+        void tabCapsuleEl.offsetWidth
+        tabCapsuleEl.classList.add('is-ready')
+        return
+    }
+    apply()
+    tabCapsuleEl.classList.add('is-ready')
+}
+
+function setActiveTab(tab: SettingsTabId, animate = true): void {
+    const settings = document.getElementById('settings')
+    if (!settings) return
+    activeTab = tab
+    settings.dataset.activeTab = tab
+
+    for (const [id, btn] of tabButtons.entries()) {
+        const selected = id === tab
+        btn.classList.toggle('is-active', selected)
+        btn.setAttribute('aria-selected', selected ? 'true' : 'false')
+    }
+
+    if (searchInputEl && searchInputEl.value.trim()) {
+        searchInputEl.value = ''
+        applySearchFilter('')
+    }
+
+    requestAnimationFrame(() => placeTabCapsule(animate))
+}
+
+function applySearchFilter(rawQuery: string): void {
+    const settings = document.getElementById('settings')
+    if (!settings) return
+    const query = rawQuery.trim().toLowerCase()
+    const blocks = settings.querySelectorAll<HTMLElement>('[data-addon-tab]')
+
+    if (!query) {
+        settings.classList.remove('addon-set-searching')
+        for (const block of blocks) {
+            block.classList.remove('addon-set-match')
+            for (const row of block.querySelectorAll<HTMLElement>('.wrapper')) {
+                row.classList.remove('addon-set-match')
+            }
+        }
+        if (emptyEl) emptyEl.hidden = true
+        return
+    }
+
+    settings.classList.add('addon-set-searching')
+    let matchCount = 0
+
+    for (const block of blocks) {
+        if (block.id === 'settings-footer') {
+            block.classList.remove('addon-set-match')
+            continue
+        }
+
+        const isTitle = block.classList.contains('settings-title')
+        const blockText = (block.textContent ?? '').toLowerCase()
+        const rows = block.querySelectorAll<HTMLElement>('.wrapper')
+
+        if (isTitle) {
+            const nextParam = block.nextElementSibling as HTMLElement | null
+            const titleMatched = blockText.includes(query)
+            const nextMatched = Boolean(
+                nextParam?.classList.contains('param') && nextParam.textContent?.toLowerCase().includes(query),
+            )
+            block.classList.toggle('addon-set-match', titleMatched || nextMatched)
+            continue
+        }
+
+        if (rows.length === 0) {
+            const matched = blockText.includes(query)
+            block.classList.toggle('addon-set-match', matched)
+            if (matched) matchCount++
+            continue
+        }
+
+        let anyRowMatch = false
+        for (const row of rows) {
+            const matched = (row.textContent ?? '').toLowerCase().includes(query)
+            row.classList.toggle('addon-set-match', matched)
+            if (matched) {
+                anyRowMatch = true
+                matchCount++
+            }
+        }
+
+        const headingMatches = Boolean(
+            block.previousElementSibling?.classList.contains('settings-title') &&
+                block.previousElementSibling.textContent?.toLowerCase().includes(query),
+        )
+        if (!anyRowMatch && headingMatches) {
+            for (const row of rows) {
+                row.classList.add('addon-set-match')
+            }
+            anyRowMatch = true
+            matchCount++
+        }
+
+        block.classList.toggle('addon-set-match', anyRowMatch)
+    }
+
+    if (emptyEl) {
+        emptyEl.hidden = matchCount > 0
+    }
+}
+
+function injectLinkManagerShortcut(settings: HTMLElement): void {
+    const linksTitle = settings.querySelector('#links_title')
+    const linksParam = linksTitle?.nextElementSibling as HTMLElement | null
+    if (!linksParam || linksParam.querySelector('.addon-set-link-mgr-row')) {
+        return
+    }
+
+    const row = document.createElement('div')
+    row.className = 'addon-set-link-mgr-row wrapper'
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'addon-set-link-mgr-btn'
+    btn.addEventListener('click', () => {
+        document.dispatchEvent(new CustomEvent('toggle-settings'))
+        void import('./quick-add.ts').then((mod) => mod.openQuickAddDialog())
+    })
+    linkMgrBtnEl = btn
+    row.appendChild(btn)
+
+    const hr = document.createElement('hr')
+    linksParam.prepend(row, hr)
+}
+
+function setupCollapsibleJson(settings: HTMLElement): void {
+    const mgmt = settings.querySelector<HTMLElement>('#settings-management')
+    const dataBox = settings.querySelector<HTMLTextAreaElement>('#settings-data')
+    if (!mgmt || !dataBox || mgmt.querySelector('.addon-set-json-toggle')) {
+        return
+    }
+
+    const toggle = document.createElement('button')
+    toggle.type = 'button'
+    toggle.className = 'addon-set-json-toggle'
+    toggle.setAttribute('aria-expanded', 'false')
+
+    const syncLabel = () => {
+        const isOpen = mgmt.classList.contains('is-json-open')
+        toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false')
+        toggle.textContent = isOpen
+            ? addonText('收起原始 JSON ▴', 'Hide raw JSON ▴')
+            : addonText('查看 / 编辑原始 JSON ▾', 'View / edit raw JSON ▾')
+    }
+    jsonToggleBtnEl = toggle
+
+    toggle.addEventListener('click', () => {
+        mgmt.classList.toggle('is-json-open')
+        syncLabel()
+    })
+    dataBox.addEventListener('focus', () => {
+        if (!mgmt.classList.contains('is-json-open')) {
+            mgmt.classList.add('is-json-open')
+            syncLabel()
+        }
+    })
+
+    dataBox.before(toggle)
+    syncLabel()
+}
+
+function attachRangeReadouts(settings: HTMLElement): void {
+    const ranges = settings.querySelectorAll<HTMLInputElement>('input[type="range"]')
+    for (const input of ranges) {
+        if (SKIP_RANGE_VAL_IDS.has(input.id)) continue
+        if (input.parentElement?.classList.contains('addon-set-range-wrap')) continue
+
+        const wrap = document.createElement('span')
+        wrap.className = 'addon-set-range-wrap'
+        const valEl = document.createElement('span')
+        valEl.className = 'addon-set-range-val'
+        valEl.setAttribute('aria-hidden', 'true')
+
+        const parent = input.parentNode
+        if (!parent) continue
+        parent.insertBefore(wrap, input)
+        wrap.append(input, valEl)
+
+        const update = () => {
+            valEl.textContent = formatRangeValue(input)
+        }
+        input.addEventListener('input', update)
+        input.addEventListener('change', update)
+        rangeUpdaters.push(update)
+        update()
+    }
+}
+
+function syncLabels(): void {
+    if (titleEl) titleEl.textContent = addonText('设置', 'Settings')
+    if (closeBtnEl) closeBtnEl.setAttribute('aria-label', addonText('关闭设置', 'Close settings'))
+    if (searchInputEl) {
+        searchInputEl.placeholder = addonText('搜索设置项…', 'Search settings…')
+        searchInputEl.setAttribute('aria-label', addonText('搜索设置项', 'Search settings'))
+    }
+    if (emptyEl) emptyEl.textContent = addonText('没有找到匹配的设置项', 'No matching settings')
+    if (linkMgrBtnEl) {
+        linkMgrBtnEl.textContent = addonText('打开链接管理器（推荐站 / 批量 / 编辑）→', 'Open Link Manager →')
+    }
+    for (const def of TAB_DEFS) {
+        const btn = tabButtons.get(def.id)
+        if (btn) btn.textContent = addonText(def.zh, def.en)
+    }
+    if (jsonToggleBtnEl) {
+        const isOpen = Boolean(document.getElementById('settings-management')?.classList.contains('is-json-open'))
+        jsonToggleBtnEl.textContent = isOpen
+            ? addonText('收起原始 JSON ▴', 'Hide raw JSON ▴')
+            : addonText('查看 / 编辑原始 JSON ▾', 'View / edit raw JSON ▾')
+    }
+    requestAnimationFrame(() => placeTabCapsule(false))
+}
+
+function mountSettingsChrome(): void {
+    if (mounted) return
+    const settings = document.getElementById('settings')
+    if (!settings) return
+    mounted = true
+
+    headerEl = document.createElement('div')
+    headerEl.className = 'addon-set-header'
+
+    const topbar = document.createElement('div')
+    topbar.className = 'addon-set-topbar'
+    titleEl = document.createElement('h2')
+    closeBtnEl = document.createElement('button')
+    closeBtnEl.type = 'button'
+    closeBtnEl.className = 'addon-set-close'
+    closeBtnEl.textContent = '✕'
+    closeBtnEl.addEventListener('click', () => {
+        document.dispatchEvent(new CustomEvent('toggle-settings'))
+    })
+    topbar.append(titleEl, closeBtnEl)
+
+    tabsEl = document.createElement('div')
+    tabsEl.className = 'addon-set-tabs'
+    tabsEl.setAttribute('role', 'tablist')
+    tabCapsuleEl = document.createElement('span')
+    tabCapsuleEl.className = 'addon-set-tab-capsule'
+    tabCapsuleEl.setAttribute('aria-hidden', 'true')
+    tabsEl.appendChild(tabCapsuleEl)
+
+    for (const def of TAB_DEFS) {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'addon-set-tab'
+        btn.setAttribute('role', 'tab')
+        btn.dataset.tab = def.id
+        btn.addEventListener('click', () => setActiveTab(def.id, true))
+        tabButtons.set(def.id, btn)
+        tabsEl.appendChild(btn)
+    }
+
+    const searchWrap = document.createElement('div')
+    searchWrap.className = 'addon-set-search-wrap'
+    searchInputEl = document.createElement('input')
+    searchInputEl.id = 'addon-set-search'
+    searchInputEl.type = 'search'
+    searchInputEl.autocomplete = 'off'
+    searchInputEl.spellcheck = false
+    searchInputEl.addEventListener('input', () => {
+        applySearchFilter(searchInputEl?.value ?? '')
+    })
+    searchInputEl.addEventListener('keydown', (event: KeyboardEvent) => {
+        if (isImeEvent(event)) return
+        if (event.key === 'Escape' && searchInputEl?.value) {
+            event.preventDefault()
+            event.stopPropagation()
+            searchInputEl.value = ''
+            applySearchFilter('')
+        }
+    })
+    searchWrap.appendChild(searchInputEl)
+
+    headerEl.append(topbar, tabsEl, searchWrap)
+
+    emptyEl = document.createElement('p')
+    emptyEl.className = 'addon-set-empty'
+    emptyEl.hidden = true
+
+    const dragZone = settings.querySelector('#mobile-drag-zone')
+    if (dragZone) {
+        dragZone.after(headerEl)
+    } else {
+        settings.prepend(headerEl)
+    }
+    headerEl.after(emptyEl)
+
+    tagSettingsSections(settings)
+    injectLinkManagerShortcut(settings)
+    setupCollapsibleJson(settings)
+    setActiveTab('look', false)
+    syncLabels()
+
+    // Wait briefly so settings.ts populates initial input values before reading range text
+    globalThis.setTimeout(() => {
+        attachRangeReadouts(settings)
+        for (const fn of rangeUpdaters) fn()
+        placeTabCapsule(false)
+    }, 80)
+
+    new MutationObserver(() => {
+        if (settings.classList.contains('shown') && !tabCapsuleEl?.classList.contains('is-ready')) {
+            requestAnimationFrame(() => placeTabCapsule(false))
+        }
+    }).observe(settings, { attributes: true, attributeFilter: ['class'] })
+
+    document.addEventListener('toggle-settings', (event: Event) => {
+        const scrollTo = (event as CustomEvent<{ scrollTo?: string }>).detail?.scrollTo
+        if (!scrollTo) return
+        const target = settings.querySelector<HTMLElement>(scrollTo)
+        const host = target?.closest<HTMLElement>('[data-addon-tab]')
+        const tab = host?.dataset.addonTab as SettingsTabId | undefined
+        if (tab && tabButtons.has(tab)) {
+            setActiveTab(tab, false)
+        }
+    }, true)
+
+    document.addEventListener('addon-lang-changed', () => {
+        syncLabels()
+    })
+
+    globalThis.addEventListener('resize', () => {
+        if (settings.classList.contains('shown')) {
+            placeTabCapsule(false)
+        }
+    })
+}
+
+document.addEventListener('settings', mountSettingsChrome, { once: true })
+
+queueMicrotask(() => {
+    const settings = document.getElementById('settings')
+    if (settings && !settings.classList.contains('hidden')) {
+        mountSettingsChrome()
+    }
+})

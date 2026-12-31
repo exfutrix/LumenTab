@@ -56,6 +56,7 @@
 @import './addons/soundscape.css';
 @import './addons/oklch-guard.css';
 @import './addons/spotlight.css';
+@import './addons/settings-panel.css';
 
 /* <!> Responsive must be imported last */
 @import './_responsive.css';
