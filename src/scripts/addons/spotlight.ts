@@ -1324,7 +1324,7 @@ function ensureDom(): void {
 
     const kbdLegend = document.createElement('span')
     kbdLegend.className = 'addon-spot-kbd-hint'
-    kbdLegend.textContent = 'Alt+Q 盲打 · ↑↓ 选 · Enter 开 · Shift+Enter 新标签'
+    kbdLegend.textContent = 'Alt+Q 盲打 · ↑↓ 选 · Enter 确认'
     footer.appendChild(kbdLegend)
 
     panelEl.append(head, listEl, footer)
