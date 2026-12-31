@@ -841,3 +841,13 @@ Deno.test('Retest tail fixes: drawer perf CSS, dark-ink gear fill, and addon-lin
     assertEquals(readAddonConfig().spotlight.onboarded, true)
     resetAddonConfig()
 })
+
+Deno.test('Quick Add Scheme A styles keep 4x2 grid, no textarea resize, and custom scrollbar', async () => {
+    const css = await Deno.readTextFile(new URL('../../src/styles/addons/spotlight.css', import.meta.url))
+    assertEquals(css.includes('grid-template-columns: repeat(4, minmax(0, 1fr));'), true)
+    assertEquals(css.includes('resize: none;'), true)
+    assertEquals(css.includes('.addon-qa-saved-list::-webkit-scrollbar-button'), true)
+    assertEquals(css.includes('.addon-qa-tab-capsule'), true)
+    assertEquals(css.includes('#addon-spotlight-list::-webkit-scrollbar-button'), true)
+    assertEquals(css.includes('.addon-spot-avatar'), true)
+})

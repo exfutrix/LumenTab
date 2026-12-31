@@ -554,7 +554,6 @@ let cachedLinks: LinkElem[] = []
 let cachedBookmarks: TeleportResultItem[] = []
 let cachedGroups: string[] = []
 let cachedSearchbar: Searchbar | undefined
-let cachedQuicklinksOn = true
 let cachedLinkNewTab = false
 let cachedFrecency: Record<string, FrecencyEntry> = {}
 let recentTabs: TeleportResultItem[] = []
@@ -673,31 +672,6 @@ function buildLandingRows(): SpotlightRow[] {
             })
         }
     } else {
-        const homepageIconsVisible = cachedQuicklinksOn && !readAddonConfig().groupSwitch.collapsed
-        if (!homepageIconsVisible) {
-            const topLinks = [...cachedLinks]
-                .sort((a, b) =>
-                    computeFrecencyBoost(getFrecencyEntry(cachedFrecency, b.url)) -
-                    computeFrecencyBoost(getFrecencyEntry(cachedFrecency, a.url))
-                )
-                .slice(0, 5)
-            for (const link of topLinks) {
-                rows.push({
-                    id: `landing-link-${link._id}`,
-                    section: addonText('常用网站', 'Top sites'),
-                    title: link.title || inferTitleFromUrl(link.url),
-                    subtitle: link.url,
-                    tag: addonText('直达', 'Open'),
-                    score: 1000,
-                    action: (newTab) => {
-                        recordLinkFrecency(link.url)
-                        closeSpotlight()
-                        navigateUrl(link.url, newTab || cachedLinkNewTab)
-                    },
-                })
-            }
-        }
-
         for (const tab of recentTabs.slice(0, 2)) {
             rows.push({
                 id: `recent-${tab.id}`,
@@ -1220,6 +1194,76 @@ function buildRows(rawQuery: string): { badge: string; rows: SpotlightRow[] } {
     }
 }
 
+function hashSpotHue(text: string): number {
+    let hash = 0
+    for (let i = 0; i < text.length; i++) {
+        hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0
+    }
+    return Math.abs(hash) % 360
+}
+
+function spotGlyphSvg(row: SpotlightRow): string {
+    const id = row.id.toLowerCase()
+    let body = '<path d="M12 4.5 13.7 9.3 18.5 11 13.7 12.7 12 17.5 10.3 12.7 5.5 11 10.3 9.3Z" />'
+    if (id === 'math-result') {
+        body = '<path d="M5.5 9h13M5.5 15h13" />'
+    } else if (id === 'fallback-search') {
+        body = '<circle cx="10.8" cy="10.8" r="5.2" /><path d="M14.8 14.8 19 19" />'
+    } else if (
+        id === 'onboard-add-links' || id === 'cmd-add' || id === 'bookmark-direct-url' || id.includes('direct-add')
+    ) {
+        body = '<path d="M12 6v12M6 12h12" />'
+    } else if (id === 'onboard-auth-teleport') {
+        body = '<path d="M7 4.8h10v14.4l-5-3.4-5 3.4Z" />'
+    } else if (id.includes('focus')) {
+        body = '<circle cx="12" cy="13" r="6.8" /><path d="M12 13V9.5M9.5 4h5" />'
+    } else if (id.includes('rain')) {
+        body = '<path d="M12 4.5s5.2 5.4 5.2 9.1a5.2 5.2 0 1 1-10.4 0C6.8 9.9 12 4.5 12 4.5Z" />'
+    } else if (id.includes('mute') || id.includes('sound') || id.includes('preset')) {
+        body =
+            '<path d="M5 9.8h3.3l4.2-3.4v11.2l-4.2-3.4H5Z" /><path d="M16 9.2a4.1 4.1 0 0 1 0 5.6M18.6 7a7.2 7.2 0 0 1 0 10" />'
+    } else if (id.includes('notes')) {
+        body = '<path d="M7 4.8h7.2L17.8 8.4V19.2H7z" /><path d="M9.6 12.2h5.2M9.6 15.4h3.8" />'
+    } else if (id.includes('settings')) {
+        body =
+            '<path d="M4.5 8h10M18 8h1.5M4.5 16H9M12.5 16h7" /><circle cx="16.2" cy="8" r="1.8" /><circle cx="10.7" cy="16" r="1.8" />'
+    }
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`
+}
+
+function createRowAvatar(row: SpotlightRow): HTMLSpanElement {
+    const avatar = document.createElement('span')
+    avatar.className = 'addon-spot-avatar'
+    avatar.setAttribute('aria-hidden', 'true')
+
+    const isSiteRow = row.id !== 'bookmark-direct-url' && (
+        row.id.startsWith('landing-link-') ||
+        row.id.startsWith('link-') ||
+        row.id.startsWith('recent-') ||
+        row.id.startsWith('site-search-') ||
+        row.id === 'direct-url' ||
+        row.id.startsWith('tp-') ||
+        /^https?:\/\//i.test(row.subtitle)
+    )
+
+    if (isSiteRow) {
+        let host = row.title
+        try {
+            host = new URL(row.subtitle).hostname.replace(/^www\./, '')
+        } catch {
+            // Keep title fallback when subtitle is not a full URL
+        }
+        avatar.style.setProperty('--spot-avatar-hue', String(hashSpotHue(host)))
+        const seed = row.title.trim() || host.trim() || '?'
+        avatar.textContent = (Array.from(seed)[0] ?? '?').toUpperCase()
+        return avatar
+    }
+
+    avatar.classList.add('is-glyph')
+    avatar.innerHTML = spotGlyphSvg(row)
+    return avatar
+}
+
 function renderList(): void {
     if (!inputEl || !badgeEl || !listEl) return
     const { badge, rows } = buildRows(inputEl.value)
@@ -1266,7 +1310,7 @@ function renderList(): void {
         tag.className = 'addon-spot-item-tag'
         tag.textContent = row.tag
 
-        btn.append(left, tag)
+        btn.append(createRowAvatar(row), left, tag)
         btn.addEventListener('mouseenter', () => {
             activeIndex = i
             updateActiveHighlight()
@@ -1376,6 +1420,15 @@ function ensureDom(): void {
 
     const footer = document.createElement('div')
     footer.className = 'addon-spot-footer'
+    footer.addEventListener('mouseenter', () => {
+        panelEl?.classList.add('is-footer-hover')
+    })
+    footer.addEventListener('mouseleave', () => {
+        panelEl?.classList.remove('is-footer-hover')
+    })
+    listEl.addEventListener('mouseenter', () => {
+        panelEl?.classList.remove('is-footer-hover')
+    })
 
     const addChip = document.createElement('button')
     addChip.type = 'button'
@@ -1429,6 +1482,7 @@ function ensureDom(): void {
     })
 
     inputEl.addEventListener('input', () => {
+        panelEl?.classList.remove('is-footer-hover')
         activeIndex = 0
         renderList()
         if (inputEl) scheduleTeleportSearch(inputEl.value)
@@ -1444,6 +1498,7 @@ function ensureDom(): void {
         }
         if (event.key === 'Tab' && activeRows.length > 0) {
             event.preventDefault()
+            panelEl?.classList.remove('is-footer-hover')
             const delta = event.shiftKey ? -1 : 1
             activeIndex = (activeIndex + delta + activeRows.length) % activeRows.length
             updateActiveHighlight()
@@ -1452,12 +1507,14 @@ function ensureDom(): void {
         if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
             if (event.code === 'KeyN' && activeRows.length > 0) {
                 event.preventDefault()
+                panelEl?.classList.remove('is-footer-hover')
                 activeIndex = (activeIndex + 1) % activeRows.length
                 updateActiveHighlight()
                 return
             }
             if (event.code === 'KeyP' && activeRows.length > 0) {
                 event.preventDefault()
+                panelEl?.classList.remove('is-footer-hover')
                 activeIndex = (activeIndex - 1 + activeRows.length) % activeRows.length
                 updateActiveHighlight()
                 return
@@ -1473,12 +1530,14 @@ function ensureDom(): void {
         }
         if (event.key === 'ArrowDown' && activeRows.length > 0) {
             event.preventDefault()
+            panelEl?.classList.remove('is-footer-hover')
             activeIndex = (activeIndex + 1) % activeRows.length
             updateActiveHighlight()
             return
         }
         if (event.key === 'ArrowUp' && activeRows.length > 0) {
             event.preventDefault()
+            panelEl?.classList.remove('is-footer-hover')
             activeIndex = (activeIndex - 1 + activeRows.length) % activeRows.length
             updateActiveHighlight()
             return
@@ -1505,6 +1564,7 @@ export function openSpotlight(initialQuery = ''): void {
 
     open = true
     markSpotlightOnboarded()
+    panelEl.classList.remove('is-footer-hover')
     document.body.classList.add('addon-search-open')
     document.getElementById('addon-search-toggle')?.classList.add('is-active')
     panelEl.classList.add('is-open')
@@ -1527,7 +1587,6 @@ export function openSpotlight(initialQuery = ''): void {
         cachedLinks = Object.values(sync).filter((val): val is LinkElem => isLink(val) && isElem(val))
         cachedGroups = Array.isArray(sync.linkgroups?.groups) ? sync.linkgroups.groups : []
         cachedSearchbar = sync.searchbar
-        cachedQuicklinksOn = sync.quicklinks !== false
         cachedLinkNewTab = Boolean(sync.linknewtab)
         renderList()
     })

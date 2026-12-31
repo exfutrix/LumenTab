@@ -660,11 +660,17 @@ function updateLink({ id, title, icon, url, file }: UpdateLink, data: Sync): Syn
     const icondom = document.querySelector<HTMLImageElement>(`#${id} img`)
     const urldom = document.querySelector<HTMLAnchorElement>(`#${id} a`)
 
-    const link = data[id] as Link
+    const link = data[id] as Link | undefined
 
-    if (titledom && title !== undefined) {
+    if (!link) {
+        return data
+    }
+
+    if (title !== undefined) {
         link.title = stringMaxSize(title, 64)
-        titledom.textContent = link.title
+        if (titledom) {
+            titledom.textContent = link.title
+        }
     }
 
     if (isElem(link)) {
@@ -719,10 +725,14 @@ function updateLink({ id, title, icon, url, file }: UpdateLink, data: Sync): Syn
             link.icon = icon
         }
 
-        if (titledom && urldom && url !== undefined) {
+        if (url !== undefined) {
             link.url = stringMaxSize(url, 4096)
-            urldom.href = link.url
-            titledom.textContent = createTitle(link)
+            if (urldom) {
+                urldom.href = link.url
+            }
+            if (titledom) {
+                titledom.textContent = createTitle(link)
+            }
         }
     }
 
