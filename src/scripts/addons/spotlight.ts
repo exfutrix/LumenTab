@@ -550,6 +550,7 @@ let kbdLegendEl: HTMLSpanElement | null = null
 let open = false
 let activeRows: SpotlightRow[] = []
 let activeIndex = 0
+let selectionSource: 'keyboard' | 'pointer' | 'none' = 'none'
 let cachedLinks: LinkElem[] = []
 let cachedBookmarks: TeleportResultItem[] = []
 let cachedGroups: string[] = []
@@ -1313,6 +1314,8 @@ function renderList(): void {
         btn.append(createRowAvatar(row), left, tag)
         btn.addEventListener('mouseenter', () => {
             activeIndex = i
+            selectionSource = 'pointer'
+            panelEl?.classList.remove('is-selection-hidden')
             updateActiveHighlight()
         })
         btn.addEventListener('click', (event) => {
@@ -1421,13 +1424,17 @@ function ensureDom(): void {
     const footer = document.createElement('div')
     footer.className = 'addon-spot-footer'
     footer.addEventListener('mouseenter', () => {
-        panelEl?.classList.add('is-footer-hover')
+        panelEl?.classList.add('is-selection-hidden')
     })
     footer.addEventListener('mouseleave', () => {
-        panelEl?.classList.remove('is-footer-hover')
+        if (selectionSource === 'keyboard') {
+            panelEl?.classList.remove('is-selection-hidden')
+        }
     })
-    listEl.addEventListener('mouseenter', () => {
-        panelEl?.classList.remove('is-footer-hover')
+    listEl.addEventListener('mouseleave', () => {
+        if (selectionSource === 'pointer') {
+            panelEl?.classList.add('is-selection-hidden')
+        }
     })
 
     const addChip = document.createElement('button')
@@ -1447,6 +1454,8 @@ function ensureDom(): void {
         if (!inputEl) return
         inputEl.value = '> '
         activeIndex = 0
+        selectionSource = 'keyboard'
+        panelEl?.classList.remove('is-selection-hidden')
         renderList()
         inputEl.focus({ preventScroll: true })
         const len = inputEl.value.length
@@ -1481,9 +1490,27 @@ function ensureDom(): void {
         cachedFrecency = readAddonConfig().spotlight.frecency
     })
 
+    const stepSelection = (delta: 1 | -1): void => {
+        if (activeRows.length === 0) return
+        if (selectionSource === 'none') {
+            activeIndex = delta > 0 ? 0 : activeRows.length - 1
+        } else {
+            activeIndex = (activeIndex + delta + activeRows.length) % activeRows.length
+        }
+        selectionSource = 'keyboard'
+        panelEl?.classList.remove('is-selection-hidden')
+        updateActiveHighlight()
+    }
+
     inputEl.addEventListener('input', () => {
-        panelEl?.classList.remove('is-footer-hover')
         activeIndex = 0
+        if (inputEl && inputEl.value.trim()) {
+            selectionSource = 'keyboard'
+            panelEl?.classList.remove('is-selection-hidden')
+        } else {
+            selectionSource = 'none'
+            panelEl?.classList.add('is-selection-hidden')
+        }
         renderList()
         if (inputEl) scheduleTeleportSearch(inputEl.value)
     })
@@ -1498,25 +1525,18 @@ function ensureDom(): void {
         }
         if (event.key === 'Tab' && activeRows.length > 0) {
             event.preventDefault()
-            panelEl?.classList.remove('is-footer-hover')
-            const delta = event.shiftKey ? -1 : 1
-            activeIndex = (activeIndex + delta + activeRows.length) % activeRows.length
-            updateActiveHighlight()
+            stepSelection(event.shiftKey ? -1 : 1)
             return
         }
         if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
             if (event.code === 'KeyN' && activeRows.length > 0) {
                 event.preventDefault()
-                panelEl?.classList.remove('is-footer-hover')
-                activeIndex = (activeIndex + 1) % activeRows.length
-                updateActiveHighlight()
+                stepSelection(1)
                 return
             }
             if (event.code === 'KeyP' && activeRows.length > 0) {
                 event.preventDefault()
-                panelEl?.classList.remove('is-footer-hover')
-                activeIndex = (activeIndex - 1 + activeRows.length) % activeRows.length
-                updateActiveHighlight()
+                stepSelection(-1)
                 return
             }
         }
@@ -1530,16 +1550,12 @@ function ensureDom(): void {
         }
         if (event.key === 'ArrowDown' && activeRows.length > 0) {
             event.preventDefault()
-            panelEl?.classList.remove('is-footer-hover')
-            activeIndex = (activeIndex + 1) % activeRows.length
-            updateActiveHighlight()
+            stepSelection(1)
             return
         }
         if (event.key === 'ArrowUp' && activeRows.length > 0) {
             event.preventDefault()
-            panelEl?.classList.remove('is-footer-hover')
-            activeIndex = (activeIndex - 1 + activeRows.length) % activeRows.length
-            updateActiveHighlight()
+            stepSelection(-1)
             return
         }
         if (event.key === 'Enter' && activeRows[activeIndex]) {
@@ -1564,7 +1580,13 @@ export function openSpotlight(initialQuery = ''): void {
 
     open = true
     markSpotlightOnboarded()
-    panelEl.classList.remove('is-footer-hover')
+    if (initialQuery.trim()) {
+        selectionSource = 'keyboard'
+        panelEl.classList.remove('is-selection-hidden')
+    } else {
+        selectionSource = 'none'
+        panelEl.classList.add('is-selection-hidden')
+    }
     document.body.classList.add('addon-search-open')
     document.getElementById('addon-search-toggle')?.classList.add('is-active')
     panelEl.classList.add('is-open')

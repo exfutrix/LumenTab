@@ -91,12 +91,16 @@ function syncPomodoroChrome(): void {
     }
     wasRunning = running
 
-    // Slides between modes, but starts in place when the screen opens
+    // Place synchronously on open so the capsule is ready on frame 1
     const animate = wasShown
     wasShown = true
-    requestAnimationFrame(() => {
-        moveCapsule(selectedMode(), animate)
-    })
+    if (animate) {
+        requestAnimationFrame(() => {
+            moveCapsule(selectedMode(), true)
+        })
+    } else {
+        moveCapsule(selectedMode(), false)
+    }
 
     if (open && running) {
         startIdleWatch()
@@ -177,9 +181,18 @@ function moveCapsule(mode: HTMLElement | null, animate: boolean): void {
     }
 
     // Offsets ignore the scale of the opening transition
-    capsule.classList.toggle('is-animated', animate)
+    if (!animate) {
+        capsule.classList.remove('is-animated')
+        capsule.style.width = `${mode.offsetWidth}px`
+        capsule.style.height = `${mode.offsetHeight}px`
+        capsule.style.transform = `translate3d(${mode.offsetLeft}px, ${mode.offsetTop}px, 0)`
+        void capsule.offsetWidth
+        capsule.classList.add('is-ready')
+        return
+    }
+    capsule.classList.add('is-animated')
     capsule.style.width = `${mode.offsetWidth}px`
     capsule.style.height = `${mode.offsetHeight}px`
-    capsule.style.transform = `translate(${mode.offsetLeft}px, ${mode.offsetTop}px)`
+    capsule.style.transform = `translate3d(${mode.offsetLeft}px, ${mode.offsetTop}px, 0)`
     capsule.classList.add('is-ready')
 }

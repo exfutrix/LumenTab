@@ -762,7 +762,9 @@ function revealPomodoro(): void {
         return
     }
 
-    pomodoroFadeTimer = globalThis.setTimeout(show, pomodoroFadeMs())
+    requestAnimationFrame(() => {
+        requestAnimationFrame(show)
+    })
 }
 
 function hidePomodoroChrome(): void {
