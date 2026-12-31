@@ -301,6 +301,10 @@ function mountSoundscape(): void {
         setPanelOpen(false)
     })
 
+    document.addEventListener('addon-settings-open', () => {
+        setPanelOpen(false)
+    })
+
     document.addEventListener('addon-lang-changed', () => {
         panel.setAttribute('aria-label', addonText('声场混音', 'Soundscape mixer'))
         panel.innerHTML = renderPanel()

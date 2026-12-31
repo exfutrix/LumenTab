@@ -10,7 +10,8 @@ import {
     resolveSiteSearchTemplate,
 } from '../../src/scripts/addons/spotlight.ts'
 import { scoreUrlMatch } from '../../src/scripts/addons/site-match.ts'
-import { parseBulkLinks, parseSingleLinkLine } from '../../src/scripts/addons/quick-add.ts'
+import { hitTestElementRect, parseBulkLinks, parseSingleLinkLine } from '../../src/scripts/addons/quick-add.ts'
+import { classifyLocalBackgroundFile } from '../../src/scripts/features/backgrounds/local.ts'
 import type { LinkElem } from '../../src/types/shared.ts'
 import { matchesWithPinyin } from '../../src/scripts/addons/pinyin.ts'
 import {
@@ -996,4 +997,80 @@ Deno.test('Rain window crossfades wallpaper continuously without hiding raindrop
     assertEquals(bgTs.includes("if (resolution === 'small')"), false)
     assertEquals(rainTs.includes('throttled && !activeCrossfade'), true)
     assertEquals(rainTs.includes('lastObservedBlur'), true)
+})
+
+Deno.test('Audit tail fixes: dark-ink icons, drawer resize/JSON perf, corrupt upload guards, overlay coordination', async () => {
+    // 1. Dark-ink CSS covers gear, weather sprite --icon-color, analog clock hands/faces, and soundscape is-playing
+    const oklchCss = await Deno.readTextFile(new URL('../../src/styles/addons/oklch-guard.css', import.meta.url))
+    assertEquals(oklchCss.includes('--icon-color: #1a1d24;'), true)
+    assertEquals(oklchCss.includes('#weather .weather-icon'), true)
+    assertEquals(oklchCss.includes("#time:not([data-hands='classic']) .analog-hours"), true)
+    assertEquals(oklchCss.includes('swiss-railway-black.svg'), true)
+    assertEquals(oklchCss.includes('braun-black.svg'), true)
+    assertEquals(oklchCss.includes('#addon-widget-dock #addon-soundscape-toggle.is-playing'), true)
+    assertEquals(oklchCss.includes('#link-mini .addon-group-pill'), false)
+    assertEquals(oklchCss.includes('#link-mini .link-title:not(.selected-group)'), true)
+
+    // 2. Settings drawer clears inline transition before toggling .shown, broadcasts open, and lazily syncs JSON
+    const settingsTs = await Deno.readTextFile(new URL('../../src/scripts/settings.ts', import.meta.url))
+    const clearIdx = settingsTs.indexOf("domsettings.style.removeProperty('transition')")
+    const toggleIdx = settingsTs.indexOf("domsettings?.classList.toggle('shown', isClosed)")
+    assertEquals(clearIdx > 0 && toggleIdx > clearIdx, true)
+    assertEquals(settingsTs.includes("document.dispatchEvent(new Event('addon-settings-open'))"), true)
+    assertEquals(settingsTs.includes('settingsJsonDirty'), true)
+    assertEquals(settingsTs.includes('addon-settings-json-open'), true)
+    assertEquals(settingsTs.includes('const worldClockDelay ='), true)
+
+    const panelTs = await Deno.readTextFile(new URL('../../src/scripts/addons/settings-panel.ts', import.meta.url))
+    assertEquals(panelTs.includes("document.dispatchEvent(new Event('addon-settings-json-open'))"), true)
+
+    // 3. Corrupt / unsupported local upload & icon guards
+    assertEquals(classifyLocalBackgroundFile({ type: '', size: 12 }), 'unsupported')
+    assertEquals(classifyLocalBackgroundFile({ type: 'text/plain', size: 100 }), 'unsupported')
+    assertEquals(classifyLocalBackgroundFile({ type: 'image/png', size: 0 }), 'unsupported')
+    assertEquals(classifyLocalBackgroundFile({ type: 'video/mp4', size: 0 }), 'unsupported')
+    assertEquals(classifyLocalBackgroundFile({ type: 'image/png', size: 10 }), 'image')
+    assertEquals(classifyLocalBackgroundFile({ type: 'video/webm', size: 1024 }), 'video')
+
+    const compressTs = await Deno.readTextFile(new URL('../../src/scripts/shared/compress.ts', import.meta.url))
+    assertEquals(compressTs.includes('Invalid image dimensions'), true)
+    assertEquals(compressTs.includes('Image compression failed'), true)
+
+    const localTs = await Deno.readTextFile(new URL('../../src/scripts/features/backgrounds/local.ts', import.meta.url))
+    assertEquals(localTs.includes('Video decode failed'), true)
+    assertEquals(localTs.includes('Video decode timeout'), true)
+    assertEquals(localTs.includes('Unsupported file type'), true)
+    assertEquals(localTs.includes("wrapper?.setAttribute('data-type', 'color')"), false)
+
+    const fileiconsTs = await Deno.readTextFile(
+        new URL('../../src/scripts/features/links/fileicons.ts', import.meta.url),
+    )
+    assertEquals(fileiconsTs.includes('btoa('), false)
+    assertEquals(fileiconsTs.includes('imageDimensions'), true)
+
+    const linksTs = await Deno.readTextFile(new URL('../../src/scripts/features/links/index.ts', import.meta.url))
+    assertEquals(linksTs.includes('storeIconFile(id, file).then'), true)
+    assertEquals(linksTs.includes('.catch((err) =>'), true)
+    assertEquals(linksTs.includes('Invalid or corrupted icon file'), true)
+
+    // 4. Backdrop hit-testing and single-convergence overlay closing
+    const rect = { left: 1200, right: 1260, top: 720, bottom: 780, width: 60, height: 60 }
+    assertEquals(hitTestElementRect(rect, 1230, 750), true)
+    assertEquals(hitTestElementRect(rect, 1200, 720), true)
+    assertEquals(hitTestElementRect(rect, 500, 400), false)
+    assertEquals(hitTestElementRect({ ...rect, width: 0, height: 0 }, 1200, 720), false)
+    assertEquals(hitTestElementRect(null, 1230, 750), false)
+
+    const qaTs = await Deno.readTextFile(new URL('../../src/scripts/addons/quick-add.ts', import.meta.url))
+    assertEquals(qaTs.includes('swallowClick'), false)
+    assertEquals(qaTs.includes("document.addEventListener('addon-settings-open'"), true)
+    assertEquals(qaTs.includes("document.addEventListener('addon-soundscape-open'"), true)
+    assertEquals(qaTs.includes("document.addEventListener('addon-overlay-open'"), true)
+
+    const overlayTs = await Deno.readTextFile(new URL('../../src/scripts/addons/widgets-overlay.ts', import.meta.url))
+    assertEquals(overlayTs.includes("document.addEventListener('addon-settings-open'"), true)
+    assertEquals(overlayTs.includes("source === 'quick-add'"), true)
+
+    const soundTs = await Deno.readTextFile(new URL('../../src/scripts/addons/soundscape.ts', import.meta.url))
+    assertEquals(soundTs.includes("document.addEventListener('addon-settings-open'"), true)
 })

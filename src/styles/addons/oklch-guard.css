@@ -42,13 +42,54 @@ html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #linkblocks .lin
 html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #linkblocks .link-title,
 html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #credit-container,
 html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #credit-container a {
+    --icon-color: #1a1d24;
     color: #1a1d24;
     text-shadow: 0 1px 10px rgb(255 255 255 / 0.55);
 }
 
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #weather .weather-icon {
+    --icon-color: #1a1d24;
+    filter: none;
+}
+
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #time .analog {
+    border-color: rgb(15 23 42 / 0.28);
+    background-color: rgb(15 23 42 / 0.06);
+    color: #1a1d24;
+}
+
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #time:not([data-hands='classic']) .analog-hours,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #time:not([data-hands='classic']) .analog-minutes,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #time:not([data-hands='classic']):not([data-hands='swiss']):not([data-hands='braun']):not([data-hands='apple']) .analog-center,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #time[data-hands='swiss'] .analog-hours:after,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #time[data-hands='swiss'] .analog-minutes:after,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #time[data-hands='apple'] .analog-hours:before,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #time[data-hands='apple'] .analog-minutes:before,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #time[data-hands='apple'] .analog:after {
+    background-color: #1a1d24;
+}
+
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #time[data-hands='classic'] .analog-hours,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #time[data-hands='classic'] .analog-minutes {
+    filter: none;
+}
+
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #time[data-face='swiss'] .analog-face {
+    background-image: url('../../assets/interface/clock/swiss-railway-black.svg');
+}
+
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #time[data-face='braun'] .analog-face {
+    background-image: url('../../assets/interface/clock/braun-black.svg');
+}
+
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #time .analog-face span {
+    color: #1a1d24;
+    opacity: 0.88;
+}
+
 html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #show-settings:not(.shown) button,
 html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #addon-widget-dock button,
-html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #link-mini .addon-group-pill,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #link-mini .link-title:not(.selected-group),
 html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #link-mini .add-group,
 html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #addon-first-run-hint {
     color: #1a1d24;
@@ -57,8 +98,20 @@ html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #addon-first-run
     text-shadow: none;
 }
 
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #show-settings:not(.shown):hover button,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #addon-widget-dock button:hover,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #addon-widget-dock button.is-active,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #addon-widget-dock #addon-soundscape-toggle.is-playing,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #link-mini .add-group:hover,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #addon-first-run-hint:hover {
+    color: #1a1d24;
+    background: rgb(15 23 42 / 0.14);
+    border-color: rgb(15 23 42 / 0.24);
+}
+
 html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #show-settings svg,
 html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #addon-widget-dock button svg {
+    --icon-color: #1a1d24;
     color: #1a1d24;
     filter: none;
 }

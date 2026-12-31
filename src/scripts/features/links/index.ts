@@ -21,6 +21,8 @@ import { getHTMLTemplate } from '../../shared/dom.ts'
 import { eventDebounce } from '../../utils/debounce.ts'
 import { tradThis } from '../../utils/translations.ts'
 import { storage } from '../../storage.ts'
+import { showAddonToast } from '../../addons/addon-toast.ts'
+import { addonText } from '../../addons/addon-i18n.ts'
 
 import type { Link, LinkElem, LinkFolder, LinkIcon } from '../../../types/shared.ts'
 import type { Local } from '../../../types/local.ts'
@@ -745,10 +747,35 @@ function updateLink({ id, title, icon, url, file }: UpdateLink, data: Sync): Syn
                 }
 
                 if (file) {
+                    const prevIcon = link.icon
+                    const prevUrl = link.url
                     url = id
 
                     storeIconFile(id, file).then((uri) => {
                         img.src = uri
+                    }).catch((err) => {
+                        console.info(err)
+                        icondom.src = currentSrc
+                        if (urldom) {
+                            urldom.href = prevUrl
+                        }
+                        if (titledom) {
+                            titledom.textContent = createTitle({ ...link, url: prevUrl })
+                        }
+                        void storage.sync.get(id).then((latest) => {
+                            const current = latest[id] as Link | undefined
+                            if (current && isElem(current)) {
+                                current.icon = prevIcon
+                                current.url = prevUrl
+                                void storage.sync.set({ [id]: current })
+                            }
+                        })
+                        showAddonToast(
+                            addonText(
+                                '图标文件无效或已损坏，已保留原图标',
+                                'Invalid or corrupted icon file — kept previous icon',
+                            ),
+                        )
                     })
                 }
             }

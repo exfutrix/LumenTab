@@ -18,10 +18,18 @@ async function loadOnCanvas(url: string, options: CompressOptions): Promise<HTML
     await new Promise((resolve, reject) => {
         img.onload = () => {
             const { size, square, raw } = options
+            const imgWidth = img.naturalWidth || img.width
+            const imgHeight = img.naturalHeight || img.height
+
+            if (imgWidth <= 0 || imgHeight <= 0) {
+                img.remove()
+                reject(new Error('Invalid image dimensions'))
+                return
+            }
 
             if (raw || !size) {
-                canvas.width = img.width
-                canvas.height = img.height
+                canvas.width = imgWidth
+                canvas.height = imgHeight
                 ctx?.drawImage(img, 0, 0)
 
                 img.remove()
@@ -29,29 +37,29 @@ async function loadOnCanvas(url: string, options: CompressOptions): Promise<HTML
                 return
             }
 
-            const isLandscape = img.width > img.height
+            const isLandscape = imgWidth > imgHeight
             let sx = 0
             let sy = 0
-            let sWidth = img.width
-            let sHeight = img.height
+            let sWidth = imgWidth
+            let sHeight = imgHeight
             let dWidth = size
             let dHeight = size
 
             if (!square) {
                 if (isLandscape) {
                     dHeight = size
-                    dWidth = (img.width / img.height) * size
+                    dWidth = (imgWidth / imgHeight) * size
                 } else {
                     dWidth = size
-                    dHeight = (img.height / img.width) * size
+                    dHeight = (imgHeight / imgWidth) * size
                 }
             } else {
                 if (isLandscape) {
-                    sx = (img.width - img.height) / 2
-                    sWidth = sHeight = img.height
+                    sx = (imgWidth - imgHeight) / 2
+                    sWidth = sHeight = imgHeight
                 } else {
-                    sy = (img.height - img.width) / 2
-                    sWidth = sHeight = img.width
+                    sy = (imgHeight - imgWidth) / 2
+                    sWidth = sHeight = imgWidth
                 }
             }
 
@@ -76,14 +84,18 @@ async function loadOnCanvas(url: string, options: CompressOptions): Promise<HTML
 
 export async function imageDimensions(src: string): Promise<{ width: number; height: number }> {
     const img = new Image()
-    let width = 4000
-    let height = 3000
+    let width = 0
+    let height = 0
 
     await new Promise((resolve, reject) => {
         img.addEventListener('load', () => {
-            width = img.width
-            height = img.height
+            width = img.naturalWidth || img.width
+            height = img.naturalHeight || img.height
             img.remove()
+            if (width <= 0 || height <= 0) {
+                reject(new Error('Invalid image dimensions'))
+                return
+            }
             resolve(true)
         })
         img.addEventListener('error', () => {
@@ -110,11 +122,15 @@ export async function compressAsBlob(elem: Blob | string, options: CompressOptio
     try {
         const canvas = await loadOnCanvas(elem, options)
         const ctx = canvas.getContext('2d')
-        const newBlob = await new Promise((resolve) => {
+        const newBlob = await new Promise<Blob | null>((resolve) => {
             ctx?.canvas.toBlob(resolve, `image/${type}`, q)
         })
 
-        return newBlob as Blob
+        if (!newBlob) {
+            throw new Error('Image compression failed')
+        }
+
+        return newBlob
     } finally {
         if (objectUrl) {
             URL.revokeObjectURL(objectUrl)

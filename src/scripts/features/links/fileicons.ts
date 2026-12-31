@@ -1,7 +1,25 @@
-import { compressAsDataUri, svgToText } from '../../shared/compress.ts'
+import { compressAsDataUri, imageDimensions } from '../../shared/compress.ts'
 import { storage } from '../../storage.ts'
 
+function readFileAsDataUri(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => {
+            if (typeof reader.result === 'string' && reader.result.startsWith('data:')) {
+                resolve(reader.result)
+                return
+            }
+            reject(new Error('Failed to encode icon file'))
+        }
+        reader.onerror = () => reject(new Error('Failed to read icon file'))
+        reader.readAsDataURL(file)
+    })
+}
+
 async function convertIconFileToDataUri(file: File): Promise<string> {
+    if (!file.size || file.size <= 0) {
+        throw new Error('Icon file is empty')
+    }
     if (!file.type.startsWith('image/')) {
         throw new Error('Icon file must be an image')
     }
@@ -11,8 +29,13 @@ async function convertIconFileToDataUri(file: File): Promise<string> {
 
     if (isSmall) {
         if (type.includes('svg')) {
-            const data = await svgToText(file)
-            return `data:image/svg+xml;base64,${btoa(data)}`
+            const objectUrl = URL.createObjectURL(file)
+            try {
+                await imageDimensions(objectUrl)
+            } finally {
+                URL.revokeObjectURL(objectUrl)
+            }
+            return await readFileAsDataUri(file)
         }
         if (type.includes('png')) {
             return await compressAsDataUri(file, {

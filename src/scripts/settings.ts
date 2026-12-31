@@ -33,6 +33,8 @@ import { langList } from './langs.ts'
 import { storage } from './storage.ts'
 import { parse } from './utils/parse.ts'
 import { type AddonConfig, getExportableAddonConfig, importAddonConfig } from './addons/addon-store.ts'
+import { showAddonToast } from './addons/addon-toast.ts'
+import { addonText } from './addons/addon-i18n.ts'
 
 import type { Langs } from '../types/shared.ts'
 import type { Sync } from '../types/sync.ts'
@@ -43,6 +45,7 @@ import type { Local } from '../types/local.ts'
 let settingsInitSync: Sync
 let settingsInitLocal: Local
 let settingsHydrated = false
+let settingsJsonDirty = false
 
 export function settingsInit(sync: Sync, local: Local): void {
     const showsettings = document.getElementById('show-settings')
@@ -119,7 +122,6 @@ function hydrateSettingsPanel(sync: Sync, local: Local): void {
     settingsFooter()
 
     setTimeout(() => {
-        initWorldClocksAndTimezone(sync)
         updateSettingsJson(sync)
         updateSettingsEvent()
         translateAriaLabels('settings')
@@ -127,6 +129,11 @@ function hydrateSettingsPanel(sync: Sync, local: Local): void {
         loadCallbacks()
 
         settings.classList.remove('init')
+
+        const worldClockDelay = settings.classList.contains('shown') ? 380 : 0
+        setTimeout(() => {
+            initWorldClocksAndTimezone(sync)
+        }, worldClockDelay)
     }, 50)
 }
 
@@ -191,14 +198,23 @@ function settingsToggle(event?: CustomEvent): void {
     // prevents closing if a scrollTo has been requested
     if (!isClosed && scrollTo) return
 
+    // Clear any inline transition/transform left by resize BEFORE toggling .shown so slide frames always play
+    if (domsettings && (domsettings.style.transition || domsettings.style.transform)) {
+        domsettings.style.removeProperty('transform')
+        domsettings.style.removeProperty('transition')
+        void domsettings.offsetWidth
+    }
+
+    if (isClosed) {
+        document.dispatchEvent(new Event('addon-settings-open'))
+    }
+
     domsettings?.classList.toggle('shown', isClosed)
     document.body.classList.toggle('addon-settings-open', isClosed)
     domedit?.classList.toggle('pushed', isClosed)
     dominterface?.classList.toggle('pushed', isClosed)
     domshowsettings?.classList.toggle('shown', isClosed)
 
-    domsettings?.style.removeProperty('transform')
-    domsettings?.style.removeProperty('transition')
     document.dispatchEvent(new Event('close-edit'))
 }
 
@@ -1398,12 +1414,19 @@ function drawerDragEvents(): void {
 
 //	Settings management
 
-function copySettings(): void {
+async function copySettings(): Promise<void> {
     const copybtn = document.querySelector('#b_settings-copy span')
     const pre = paramId('settings-data')
 
     try {
-        navigator.clipboard.writeText(pre?.value ?? '{}')
+        if (settingsJsonDirty) {
+            settingsJsonDirty = false
+            const fresh = await storage.sync.get()
+            if (pre && fresh.about) {
+                pre.value = stringify(withExportableAddons(fresh))
+            }
+        }
+        await navigator.clipboard.writeText(pre?.value ?? '{}')
 
         if (copybtn) {
             copybtn.textContent = tradThis('Copied!')
@@ -1475,19 +1498,45 @@ function loadImportFile(target: HTMLInputElement): void {
     const reader = new FileReader()
 
     reader.onload = () => {
-        if (typeof reader.result !== 'string') {
-            return false
-        }
+        try {
+            if (typeof reader.result !== 'string') {
+                showAddonToast(
+                    addonText(
+                        '导入文件无效或已损坏，未修改当前设置',
+                        'Invalid or corrupted settings file — current settings kept',
+                    ),
+                )
+                return
+            }
 
-        const importData = decodeExportFile(reader.result)
+            const importData = decodeExportFile(reader.result)
 
-        // data has at least one valid key from default sync storage or addon config => import
-        if (
-            'lumentabAddons' in importData ||
-            Object.keys(SYNC_DEFAULT).filter((key) => key in importData).length > 0
-        ) {
-            importSettings(importData as Sync)
+            // data has at least one valid key from default sync storage or addon config => import
+            if (
+                'lumentabAddons' in importData ||
+                Object.keys(SYNC_DEFAULT).filter((key) => key in importData).length > 0
+            ) {
+                importSettings(importData as Sync)
+            } else {
+                showAddonToast(
+                    addonText(
+                        '导入文件无效或已损坏，未修改当前设置',
+                        'Invalid or corrupted settings file — current settings kept',
+                    ),
+                )
+            }
+        } finally {
+            target.value = ''
         }
+    }
+    reader.onerror = () => {
+        target.value = ''
+        showAddonToast(
+            addonText(
+                '导入文件读取失败，未修改当前设置',
+                'Failed to read settings file — current settings kept',
+            ),
+        )
     }
     reader.readAsText(file)
 }
@@ -1574,20 +1623,38 @@ export function updateSettingsJson(data?: Sync): void {
 }
 
 function updateSettingsEvent(): void {
-    // On settings changes, update export code
+    // On settings changes, defer JSON serialization while raw JSON panel is collapsed
     // beforeunload stuff because of this issue: https://github.com/victrme/Bonjourr/issues/194
-    const storageUpdate = () => updateSettingsJson()
+    const storageUpdate = () => {
+        const mgmt = document.getElementById('settings-management')
+        if (!mgmt?.classList.contains('is-json-open')) {
+            settingsJsonDirty = true
+            return
+        }
+        settingsJsonDirty = false
+        updateSettingsJson()
+    }
+    const flushDirtyJson = () => {
+        if (!settingsJsonDirty) {
+            return
+        }
+        settingsJsonDirty = false
+        updateSettingsJson()
+    }
     const removeListener = () => {
         chrome.storage.onChanged.removeListener(storageUpdate)
         document.removeEventListener('addon-config-changed', storageUpdate)
+        document.removeEventListener('addon-settings-json-open', flushDirtyJson)
     }
 
     document.addEventListener('addon-config-changed', storageUpdate)
+    document.addEventListener('addon-settings-json-open', flushDirtyJson)
 
     if (PLATFORM === 'online') {
         globalThis.addEventListener('storage', storageUpdate)
         globalThis.addEventListener('beforeunload', () => {
             document.removeEventListener('addon-config-changed', storageUpdate)
+            document.removeEventListener('addon-settings-json-open', flushDirtyJson)
         }, { once: true })
     } else {
         chrome.storage.onChanged.addListener(storageUpdate)

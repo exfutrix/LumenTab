@@ -655,6 +655,25 @@ async function submitBulkAdd(): Promise<void> {
     }
 }
 
+export function hitTestElementRect(
+    rect:
+        | { left: number; right: number; top: number; bottom: number; width: number; height: number }
+        | null
+        | undefined,
+    x: number,
+    y: number,
+): boolean {
+    return Boolean(
+        rect &&
+            rect.width > 0 &&
+            rect.height > 0 &&
+            x >= rect.left &&
+            x <= rect.right &&
+            y >= rect.top &&
+            y <= rect.bottom,
+    )
+}
+
 function ensureDom(): void {
     if (dialogEl) {
         return
@@ -662,39 +681,27 @@ function ensureDom(): void {
 
     backdropEl = document.createElement('div')
     backdropEl.id = 'addon-quick-add-backdrop'
+    let pointerDownOnBackdrop = false
     backdropEl.addEventListener('pointerdown', (event) => {
-        const gear = document.getElementById('show-settings')
-        const gearRect = gear?.getBoundingClientRect()
-        const hitGear = Boolean(
-            gearRect &&
-                event.clientX >= gearRect.left &&
-                event.clientX <= gearRect.right &&
-                event.clientY >= gearRect.top &&
-                event.clientY <= gearRect.bottom,
-        )
-        if (hitGear) {
-            event.preventDefault()
-            event.stopPropagation()
-            closeQuickAddDialog()
-            // Absorb the trailing click on #show-settings so the drawer does not immediately toggle back shut
-            const swallowClick = (clickEvent: MouseEvent): void => {
-                if (gear && clickEvent.target instanceof Node && gear.contains(clickEvent.target)) {
-                    clickEvent.preventDefault()
-                    clickEvent.stopImmediatePropagation()
-                }
-                document.removeEventListener('click', swallowClick, true)
-                globalThis.clearTimeout(cleanupTimer)
-            }
-            const cleanupTimer = globalThis.setTimeout(() => {
-                document.removeEventListener('click', swallowClick, true)
-            }, 400)
-            document.addEventListener('click', swallowClick, true)
-            if (!document.getElementById('settings')?.classList.contains('shown')) {
-                document.dispatchEvent(new CustomEvent('toggle-settings'))
-            }
+        pointerDownOnBackdrop = event.target === backdropEl && event.button === 0
+    })
+    backdropEl.addEventListener('pointercancel', () => {
+        pointerDownOnBackdrop = false
+    })
+    backdropEl.addEventListener('click', (event) => {
+        const wasDown = pointerDownOnBackdrop
+        pointerDownOnBackdrop = false
+        if ((!wasDown && event.detail > 0) || event.target !== backdropEl) {
             return
         }
+        event.preventDefault()
+        event.stopPropagation()
+        const gear = document.getElementById('show-settings')
+        const hitGear = hitTestElementRect(gear?.getBoundingClientRect(), event.clientX, event.clientY)
         closeQuickAddDialog()
+        if (hitGear && !document.getElementById('settings')?.classList.contains('shown')) {
+            document.dispatchEvent(new CustomEvent('toggle-settings'))
+        }
     })
 
     dialogEl = document.createElement('div')
@@ -973,6 +980,18 @@ function ensureDom(): void {
     document.addEventListener('addon-lang-changed', () => {
         syncDialogLabels()
     })
+    document.addEventListener('addon-overlay-open', (event: Event) => {
+        const source = (event as CustomEvent<{ source?: string }>).detail?.source
+        if (source !== 'quick-add') {
+            closeQuickAddDialog()
+        }
+    })
+    document.addEventListener('addon-soundscape-open', () => {
+        closeQuickAddDialog()
+    })
+    document.addEventListener('addon-settings-open', () => {
+        closeQuickAddDialog()
+    })
     globalThis.addEventListener('resize', () => {
         if (dialogOpen) placeTabCapsule(false)
     })
@@ -998,7 +1017,7 @@ export function openQuickAddDialog(initialText = ''): void {
         textareaEl.value = ''
     }
 
-    document.dispatchEvent(new Event('addon-overlay-open'))
+    document.dispatchEvent(new CustomEvent('addon-overlay-open', { detail: { source: 'quick-add' } }))
     document.body.classList.add('addon-quick-add-open')
     backdropEl.classList.add('is-open')
     dialogEl.classList.add('is-open')

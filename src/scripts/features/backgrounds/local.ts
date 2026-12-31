@@ -35,6 +35,20 @@ let currentVideoLooper: VideoLooper
 
 // Update
 
+export function classifyLocalBackgroundFile(file: { type?: string; size?: number }): 'image' | 'video' | 'unsupported' {
+    if (!file.size || file.size <= 0) {
+        return 'unsupported'
+    }
+    const type = (file.type ?? '').toLowerCase()
+    if (type.startsWith('image/')) {
+        return 'image'
+    }
+    if (type.startsWith('video/')) {
+        return 'video'
+    }
+    return 'unsupported'
+}
+
 export async function addLocalBackgrounds(filelist: FileList | File[], local: Local): Promise<void> {
     const uploadInput = document.querySelector<HTMLInputElement>('#i_background-upload')
     try {
@@ -70,7 +84,17 @@ export async function addLocalBackgrounds(filelist: FileList | File[], local: Lo
         for (let i = 0; i < newids.length; i++) {
             const file = newfiles[i]
             const id = newids[i]
-            const format = file.type.includes('video') ? 'video' : 'image'
+            const format = classifyLocalBackgroundFile(file)
+
+            if (format === 'unsupported') {
+                showAddonToast(
+                    addonText(
+                        '不支持的文件格式，请选择图片或视频',
+                        'Unsupported file type — please choose an image or video',
+                    ),
+                )
+                continue
+            }
 
             const isLandscape = (globalThis.screen?.orientation?.type ?? 'landscape-primary') === 'landscape-primary'
             const long = isLandscape ? globalThis.screen.width : globalThis.screen.height
@@ -80,8 +104,8 @@ export async function addLocalBackgrounds(filelist: FileList | File[], local: Lo
             const averagePixelHeight = short * ratio * density
 
             const isGif = file.type.includes('image/gif')
-            const isImage = file.type.includes('image/')
-            const isVideo = file.type.includes('video/')
+            const isImage = format === 'image'
+            const isVideo = format === 'video'
             const isThumbnailSize = file.size < 80000 // 80 kb
             const isResonablySized = file.size < 300000 // 300 kb
 
@@ -116,8 +140,18 @@ export async function addLocalBackgrounds(filelist: FileList | File[], local: Lo
             }
 
             if (isVideo) {
-                const thumb = await generateImageFromVideo(file)
-                if (thumb) small = await compressAsBlob(thumb, { size: 360, q: 0.3 })
+                try {
+                    const thumb = await generateImageFromVideo(file)
+                    if (thumb) {
+                        small = await compressAsBlob(thumb, { size: 360, q: 0.3 })
+                    }
+                } catch (err) {
+                    console.info(err)
+                    showAddonToast(
+                        addonText('视频文件无效或已损坏，无法设为壁纸', 'Invalid or corrupted video file'),
+                    )
+                    continue
+                }
             }
 
             const thumbnail = createThumbnail(id)
@@ -180,15 +214,8 @@ export async function addLocalBackgrounds(filelist: FileList | File[], local: Lo
         }
     } catch (e) {
         console.info(e)
-        const sync = await storage.sync.get('backgrounds')
-        const fallbackColor = sync.backgrounds?.color || '#185A63'
-        const wrapper = document.getElementById('background-wrapper')
-        wrapper?.setAttribute('data-type', 'color')
-        wrapper?.classList.remove('hidden')
-        document.documentElement.style.setProperty('--average-color', fallbackColor)
-        applyBackground(fallbackColor)
         showAddonToast(
-            addonText('本地图片加载失败，已回退纯色背景', 'Failed to load local image — reverted to solid color'),
+            addonText('本地壁纸加载失败，已保留原壁纸', 'Failed to load local wallpaper — kept current background'),
         )
         return
     } finally {
@@ -728,51 +755,92 @@ export function getCurrentVideo(): VideoLooper | undefined {
 
 async function getLoadedVideo(blob: Blob): Promise<HTMLVideoElement> {
     const video = document.createElement('video')
-
     const url = URL.createObjectURL(blob)
-    video.src = url
 
-    await new Promise((r) => {
-        video.addEventListener('loadeddata', () => r(true))
-        video.load()
-    })
+    try {
+        video.preload = 'metadata'
+        video.muted = true
+        video.src = url
 
-    URL.revokeObjectURL(url)
+        await new Promise<void>((resolve, reject) => {
+            const onLoaded = (): void => {
+                cleanup()
+                if (video.videoWidth <= 0 || video.videoHeight <= 0) {
+                    reject(new Error('Invalid video dimensions'))
+                    return
+                }
+                resolve()
+            }
+            const onError = (): void => {
+                cleanup()
+                reject(new Error('Video decode failed'))
+            }
+            const timer = globalThis.setTimeout(() => {
+                cleanup()
+                reject(new Error('Video decode timeout'))
+            }, 8000)
+            const cleanup = (): void => {
+                globalThis.clearTimeout(timer)
+                video.removeEventListener('loadeddata', onLoaded)
+                video.removeEventListener('error', onError)
+            }
+            video.addEventListener('loadeddata', onLoaded)
+            video.addEventListener('error', onError)
+            video.load()
+        })
 
-    return video
+        return video
+    } catch (err) {
+        video.remove()
+        throw err
+    } finally {
+        URL.revokeObjectURL(url)
+    }
 }
 
 async function generateImageFromVideo(file: File): Promise<Blob | null> {
     const video = await getLoadedVideo(file)
-    const canvas = document.createElement('canvas')
-    const ctx = canvas.getContext('2d')
+    try {
+        const canvas = document.createElement('canvas')
+        const ctx = canvas.getContext('2d')
 
-    if (!ctx) {
-        throw new Error('Canvas context failed for ' + file.name)
+        if (!ctx) {
+            throw new Error('Canvas context failed for ' + file.name)
+        }
+
+        ctx.canvas.width = video.videoWidth
+        ctx.canvas.height = video.videoHeight
+
+        document.body.append(video)
+        video.style.display = 'none'
+        const playResult = video.play()
+        if (playResult && typeof playResult.catch === 'function') {
+            playResult.catch(() => {
+                // Autoplay may be blocked; drawing current frame still works
+            })
+        }
+        video.pause()
+
+        const blob = await new Promise<Blob>((resolve, reject) => {
+            const toBlobCallback: BlobCallback = (blob) =>
+                blob ? resolve(blob) : reject(new Error('Video thumbnail encoding failed'))
+
+            // <!> 300ms is completely arbitrary,
+            // <!> videos taking more than that to load will show a black thumbnail
+            setTimeout(() => {
+                try {
+                    ctx.drawImage(video, 0, 0, video.videoWidth, video.videoHeight)
+                    ctx.canvas.toBlob(toBlobCallback, 'image/jpeg', 0.8)
+                } catch (err) {
+                    reject(err)
+                }
+            }, 300)
+        })
+
+        return blob
+    } finally {
+        video.remove()
     }
-
-    ctx.canvas.width = video.videoWidth
-    ctx.canvas.height = video.videoHeight
-
-    document.body.append(video)
-    video.style.display = 'none'
-    video.play()
-    video.pause()
-
-    const blob = await new Promise<Blob>((resolve, reject) => {
-        const toBlobCallback: BlobCallback = (blob) => blob ? resolve(blob) : reject(true)
-
-        // <!> 300ms is completely arbitrary,
-        // <!> videos taking more than that to load will show a black thumbnail
-        setTimeout(() => {
-            ctx.drawImage(video, 0, 0, video.videoWidth, video.videoHeight)
-            ctx.canvas.toBlob(toBlobCallback, 'image/jpeg', 0.8)
-        }, 300)
-    })
-
-    video.remove()
-
-    return blob
 }
 
 export async function localFilesCacheControl(backgrounds: Backgrounds, local: Local, needNew?: boolean): Promise<void> {

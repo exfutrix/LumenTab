@@ -257,8 +257,36 @@ function bindWidgetControls(): void {
         setSearchOpen(!searchOpen)
     })
 
-    document.getElementById('addon-search-backdrop')?.addEventListener('pointerdown', () => {
+    const searchBackdrop = document.getElementById('addon-search-backdrop')
+    let searchBackdropDown = false
+    searchBackdrop?.addEventListener('pointerdown', (event) => {
+        searchBackdropDown = event.target === searchBackdrop && event.button === 0
+    })
+    searchBackdrop?.addEventListener('pointercancel', () => {
+        searchBackdropDown = false
+    })
+    searchBackdrop?.addEventListener('click', (event) => {
+        const wasDown = searchBackdropDown
+        searchBackdropDown = false
+        if ((!wasDown && event.detail > 0) || event.target !== searchBackdrop) {
+            return
+        }
+        event.preventDefault()
+        event.stopPropagation()
+        const gearRect = document.getElementById('show-settings')?.getBoundingClientRect()
+        const hitGear = Boolean(
+            gearRect &&
+                gearRect.width > 0 &&
+                gearRect.height > 0 &&
+                event.clientX >= gearRect.left &&
+                event.clientX <= gearRect.right &&
+                event.clientY >= gearRect.top &&
+                event.clientY <= gearRect.bottom,
+        )
         setSearchOpen(false)
+        if (hitGear && !document.getElementById('settings')?.classList.contains('shown')) {
+            document.dispatchEvent(new CustomEvent('toggle-settings'))
+        }
     })
 
     document.addEventListener('pointerdown', (event) => {
@@ -276,6 +304,23 @@ function bindWidgetControls(): void {
     document.addEventListener('addon-soundscape-open', () => {
         setNotesOpen(false)
         setSearchOpen(false)
+    })
+
+    document.addEventListener('addon-overlay-open', (event: Event) => {
+        const source = (event as CustomEvent<{ source?: string }>).detail?.source
+        if (source === 'quick-add') {
+            setNotesOpen(false)
+            setSearchOpen(false)
+        }
+    })
+
+    document.addEventListener('addon-settings-open', () => {
+        setNotesOpen(false)
+        setSearchOpen(false)
+        if (pomodoroOpen) {
+            pausePomodoroIfRunning()
+            setPomodoroOpen(false)
+        }
     })
 
     document.addEventListener('addon-notes-command', () => {
@@ -745,7 +790,7 @@ function setNotesOpen(open: boolean): void {
     document.getElementById('addon-notes-toggle')?.classList.toggle('is-active', notesOpen)
 
     if (notesOpen) {
-        document.dispatchEvent(new Event('addon-overlay-open'))
+        document.dispatchEvent(new CustomEvent('addon-overlay-open', { detail: { source: 'notes' } }))
         setSearchOpen(false)
         focusNotesEditor()
     } else if (document.activeElement instanceof HTMLElement && notesContainer?.contains(document.activeElement)) {
@@ -772,6 +817,7 @@ function setPomodoroOpen(open: boolean): void {
     globalThis.clearTimeout(pomodoroFadeTimer)
 
     if (pomodoroOpen) {
+        document.dispatchEvent(new CustomEvent('addon-overlay-open', { detail: { source: 'pomodoro' } }))
         setNotesOpen(false)
         setSearchOpen(false)
         document.body.classList.add('addon-pomodoro-shown')
@@ -826,7 +872,7 @@ function setSearchOpen(open: boolean, seed = ''): void {
     if (open) {
         markSpotlightOnboarded()
         syncFirstRunHint()
-        document.dispatchEvent(new Event('addon-overlay-open'))
+        document.dispatchEvent(new CustomEvent('addon-overlay-open', { detail: { source: 'search' } }))
         setNotesOpen(false)
         if (spotlightMod) {
             pendingSeed = ''

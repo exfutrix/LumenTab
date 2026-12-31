@@ -140,6 +140,10 @@ function setActiveTab(tab: SettingsTabId, animate = true): void {
         applySearchFilter('')
     }
 
+    if (tab === 'general') {
+        document.dispatchEvent(new Event('addon-settings-json-open'))
+    }
+
     requestAnimationFrame(() => placeTabCapsule(animate))
 }
 
@@ -266,7 +270,10 @@ function setupCollapsibleJson(settings: HTMLElement): void {
     jsonToggleBtnEl = toggle
 
     toggle.addEventListener('click', () => {
-        mgmt.classList.toggle('is-json-open')
+        const isOpen = mgmt.classList.toggle('is-json-open')
+        if (isOpen) {
+            document.dispatchEvent(new Event('addon-settings-json-open'))
+        }
         syncLabel()
     })
     dataBox.addEventListener('focus', () => {
@@ -274,6 +281,7 @@ function setupCollapsibleJson(settings: HTMLElement): void {
             mgmt.classList.add('is-json-open')
             syncLabel()
         }
+        document.dispatchEvent(new Event('addon-settings-json-open'))
     })
 
     dataBox.before(toggle)
