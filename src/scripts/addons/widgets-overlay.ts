@@ -626,14 +626,17 @@ function setNotesOpen(open: boolean): void {
         document.dispatchEvent(new Event('addon-overlay-open'))
         setSearchOpen(false)
         focusNotesEditor()
+    } else if (document.activeElement instanceof HTMLElement && notesContainer?.contains(document.activeElement)) {
+        document.activeElement.blur()
     }
 }
 
-// The panel stays hidden until its transition starts, and hidden elements cannot take focus
 function focusNotesEditor(): void {
     const focus = () => {
         if (notesOpen && !notesContainer?.contains(document.activeElement)) {
-            notesContainer?.querySelector<HTMLElement>('#pocket-editor [contenteditable="true"]')?.focus()
+            notesContainer?.querySelector<HTMLElement>('#pocket-editor [contenteditable="true"]')?.focus({
+                preventScroll: true,
+            })
         }
     }
 
