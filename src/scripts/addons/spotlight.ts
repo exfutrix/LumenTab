@@ -534,6 +534,7 @@ let cachedLinks: LinkElem[] = []
 let cachedBookmarks: TeleportResultItem[] = []
 let cachedGroups: string[] = []
 let cachedSearchbar: Searchbar | undefined
+let cachedQuicklinksOn = true
 let cachedFrecency: Record<string, FrecencyEntry> = {}
 let recentTabs: TeleportResultItem[] = []
 let teleportTabs: TeleportResultItem[] = []
@@ -632,23 +633,28 @@ function buildLandingRows(): SpotlightRow[] {
             })
         }
     } else {
-        const topLinks = [...cachedLinks]
-            .sort((a, b) => computeFrecencyBoost(cachedFrecency[b.url]) - computeFrecencyBoost(cachedFrecency[a.url]))
-            .slice(0, 5)
-        for (const link of topLinks) {
-            rows.push({
-                id: `landing-link-${link._id}`,
-                section: '常用网站',
-                title: link.title || inferTitleFromUrl(link.url),
-                subtitle: link.url,
-                tag: '直达',
-                score: 1000,
-                action: (newTab) => {
-                    recordLinkFrecency(link.url)
-                    closeSpotlight()
-                    navigateUrl(link.url, newTab)
-                },
-            })
+        const homepageIconsVisible = cachedQuicklinksOn && !readAddonConfig().groupSwitch.collapsed
+        if (!homepageIconsVisible) {
+            const topLinks = [...cachedLinks]
+                .sort((a, b) =>
+                    computeFrecencyBoost(cachedFrecency[b.url]) - computeFrecencyBoost(cachedFrecency[a.url])
+                )
+                .slice(0, 5)
+            for (const link of topLinks) {
+                rows.push({
+                    id: `landing-link-${link._id}`,
+                    section: '常用网站',
+                    title: link.title || inferTitleFromUrl(link.url),
+                    subtitle: link.url,
+                    tag: '直达',
+                    score: 1000,
+                    action: (newTab) => {
+                        recordLinkFrecency(link.url)
+                        closeSpotlight()
+                        navigateUrl(link.url, newTab)
+                    },
+                })
+            }
         }
 
         for (const tab of recentTabs.slice(0, 2)) {
@@ -1422,6 +1428,7 @@ export function openSpotlight(initialQuery = ''): void {
         cachedLinks = Object.values(sync).filter((val): val is LinkElem => isLink(val) && isElem(val))
         cachedGroups = Array.isArray(sync.linkgroups?.groups) ? sync.linkgroups.groups : []
         cachedSearchbar = sync.searchbar
+        cachedQuicklinksOn = sync.quicklinks !== false
         renderList()
     })
 
