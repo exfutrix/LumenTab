@@ -114,6 +114,17 @@ export function runSoundscapeCommand(type: string, value?: string): void {
         void applyPreset(value, false)
         return
     }
+    if (type === 'rain' && value === 'toggle') {
+        prefs.rainMode = prefs.rainMode === 'window' ? 'off' : 'window'
+        persistPrefs()
+        syncRainVisual()
+        syncChrome()
+        if (panelOpen) {
+            placePanel()
+        }
+        showAddonToast(prefs.rainMode === 'window' ? '已开启雨窗' : '已关闭雨窗')
+        return
+    }
     if (type === 'rain' && (value === 'off' || value === 'window')) {
         prefs.rainMode = value
         persistPrefs()

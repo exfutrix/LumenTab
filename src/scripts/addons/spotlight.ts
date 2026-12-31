@@ -154,13 +154,13 @@ const DIRECT_COMMAND_SPECS: readonly DirectCommandSpec[] = [
     },
     {
         id: 'direct-cmd-rain',
-        title: '开启折射雨窗',
-        subtitle: '玻璃雨滴折射 · > rain off 可关闭',
+        title: '开启 / 关闭折射雨窗',
+        subtitle: '玻璃雨滴折射 · 再次执行可关闭',
         tag: '命令',
         aliases: ['rain', '雨窗'],
         run: () => {
             closeSpotlight()
-            dispatchRainMode('window')
+            dispatchRainToggle()
         },
     },
     {
@@ -177,7 +177,7 @@ const DIRECT_COMMAND_SPECS: readonly DirectCommandSpec[] = [
     {
         id: 'direct-cmd-notes',
         title: '打开 / 隐藏悬浮笔记',
-        subtitle: '快速记录临时想法',
+        subtitle: '直接输入 notes 或点击右上角笔记图标',
         tag: '命令',
         aliases: ['notes', 'note', '笔记'],
         run: () => {
@@ -406,6 +406,7 @@ export function matchPresetCommands(rawQuery: string): Array<{ preset: Soundscap
 
 interface SpotlightRow {
     id: string
+    section?: string
     title: string
     subtitle: string
     tag: string
@@ -524,7 +525,7 @@ let panelEl: HTMLDivElement | null = null
 let inputEl: HTMLInputElement | null = null
 let badgeEl: HTMLSpanElement | null = null
 let listEl: HTMLDivElement | null = null
-let tpBannerEl: HTMLDivElement | null = null
+let tpAuthChipEl: HTMLButtonElement | null = null
 
 let open = false
 let activeRows: SpotlightRow[] = []
@@ -537,6 +538,7 @@ let cachedFrecency: Record<string, FrecencyEntry> = {}
 let recentTabs: TeleportResultItem[] = []
 let teleportTabs: TeleportResultItem[] = []
 let teleportBookmarks: TeleportResultItem[] = []
+let teleportNeedsAuth = false
 let tpSeq = 0
 let tpTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -567,14 +569,114 @@ function dispatchRainMode(mode: 'off' | 'window'): void {
     showAddonToast(mode === 'off' ? '已关闭雨窗' : '已开启雨窗')
 }
 
+function dispatchRainToggle(): void {
+    document.dispatchEvent(new CustomEvent('addon-soundscape-command', { detail: { type: 'rain', value: 'toggle' } }))
+}
+
+function triggerTeleportAuth(): void {
+    void requestTeleportPermissions().then((perm) => {
+        teleportNeedsAuth = perm.supported && !perm.allGranted
+        updateTeleportAuthChip()
+        if (perm.tabs || perm.bookmarks) {
+            showAddonToast('已开启标签页与书签搜索')
+            if (perm.tabs) {
+                void listRecentOpenTabs(4).then((tabs) => {
+                    recentTabs = tabs
+                    if (open && inputEl && !inputEl.value.trim()) renderList()
+                })
+            }
+            if (perm.bookmarks) {
+                void listAllBookmarks().then((items) => {
+                    cachedBookmarks = items
+                    if (open && inputEl?.value.trim()) renderList()
+                })
+            }
+            if (inputEl?.value.trim()) {
+                scheduleTeleportSearch(inputEl.value)
+            } else if (open) {
+                renderList()
+            }
+        }
+        inputEl?.focus({ preventScroll: true })
+    })
+}
+
 function buildLandingRows(): SpotlightRow[] {
-    const rows: SpotlightRow[] = [
+    const rows: SpotlightRow[] = []
+    const rainOn = readAddonConfig().soundscape.rainMode === 'window'
+
+    if (cachedLinks.length === 0) {
+        rows.push({
+            id: 'onboard-add-links',
+            section: '开始使用',
+            title: '添加常用网站',
+            subtitle: '点选常用推荐、多行粘贴网址，或从浏览器书签导入',
+            tag: '添加',
+            score: 1000,
+            action: () => {
+                closeSpotlight()
+                openQuickAddDialog()
+            },
+        })
+        if (teleportNeedsAuth) {
+            rows.push({
+                id: 'onboard-auth-teleport',
+                section: '开始使用',
+                title: '开启书签与标签页搜索',
+                subtitle: '按需授权，搜索浏览器书签与已打开标签页',
+                tag: '授权',
+                score: 990,
+                action: () => {
+                    triggerTeleportAuth()
+                },
+            })
+        }
+    } else {
+        const topLinks = [...cachedLinks]
+            .sort((a, b) => computeFrecencyBoost(cachedFrecency[b.url]) - computeFrecencyBoost(cachedFrecency[a.url]))
+            .slice(0, 5)
+        for (const link of topLinks) {
+            rows.push({
+                id: `landing-link-${link._id}`,
+                section: '常用网站',
+                title: link.title || inferTitleFromUrl(link.url),
+                subtitle: link.url,
+                tag: '直达',
+                score: 1000,
+                action: (newTab) => {
+                    recordLinkFrecency(link.url)
+                    closeSpotlight()
+                    navigateUrl(link.url, newTab)
+                },
+            })
+        }
+
+        for (const tab of recentTabs.slice(0, 2)) {
+            rows.push({
+                id: `recent-${tab.id}`,
+                section: '最近标签页',
+                title: tab.title,
+                subtitle: tab.subtitle,
+                tag: '标签页',
+                score: tab.score,
+                action: async () => {
+                    closeSpotlight()
+                    if (tab.tabId !== undefined) {
+                        await teleportToTab(tab.tabId, tab.windowId)
+                    }
+                },
+            })
+        }
+    }
+
+    rows.push(
         {
             id: 'quick-focus',
+            section: '快捷操作',
             title: '开启全屏番茄钟专注',
-            subtitle: '直接输入 focus 或 focus 45 · 自动退隐控制栏',
+            subtitle: '输入 focus 或 focus 45 · 自动退隐控制栏',
             tag: '专注',
-            score: 1000,
+            score: 880,
             action: () => {
                 closeSpotlight()
                 document.dispatchEvent(new CustomEvent('addon-focus-command', { detail: { minutes: 25, start: true } }))
@@ -582,101 +684,41 @@ function buildLandingRows(): SpotlightRow[] {
         },
         {
             id: 'quick-rain-window',
-            title: '切换折射雨窗',
+            section: '快捷操作',
+            title: rainOn ? '关闭折射雨窗' : '开启折射雨窗',
             subtitle: 'WebGL2 玻璃雨滴，跨域壁纸自动回落细雨',
             tag: '雨窗',
-            score: 960,
+            score: 860,
             action: () => {
                 closeSpotlight()
-                dispatchRainMode('window')
-            },
-        },
-        {
-            id: 'quick-add-links',
-            title: '批量添加快速链接',
-            subtitle: '支持多行粘贴网址 / Markdown 或导入书签 · > add',
-            tag: '添加',
-            score: 945,
-            action: () => {
-                closeSpotlight()
-                openQuickAddDialog()
-            },
-        },
-        {
-            id: 'quick-group-collapse',
-            title: '折叠 / 展开链接分组',
-            subtitle: '保持时钟与分组栏零挤压',
-            tag: '分组',
-            score: 930,
-            action: () => {
-                closeSpotlight()
-                document.dispatchEvent(
-                    new CustomEvent('addon-group-command', { detail: { action: 'toggle-collapse' } }),
-                )
+                dispatchRainToggle()
             },
         },
         {
             id: 'quick-mute',
+            section: '快捷操作',
             title: '静音 / 恢复环境音',
-            subtitle: '直接输入 mute · 平滑淡出或按上次预设恢复',
+            subtitle: '输入 mute · 平滑淡出或按上次预设恢复',
             tag: '声音',
-            score: 900,
+            score: 840,
             action: () => {
                 closeSpotlight()
                 document.dispatchEvent(new CustomEvent('addon-soundscape-command', { detail: { type: 'toggle-mute' } }))
             },
         },
         {
-            id: 'quick-nextbg',
-            title: '切换下一张壁纸',
-            subtitle: '刷新背景并触发 OKLCH 亮度护眼',
-            tag: '壁纸',
-            score: 860,
-            action: () => {
-                closeSpotlight()
-                void backgroundUpdate({ refresh: new Event('click') })
-                showAddonToast('正在切换背景壁纸')
-            },
-        },
-        {
-            id: 'quick-notes',
-            title: '打开 / 隐藏悬浮笔记',
-            subtitle: '直接输入 notes 或点击右下角笔记图标',
-            tag: '笔记',
-            score: 820,
-            action: () => {
-                closeSpotlight()
-                document.dispatchEvent(new Event('addon-notes-command'))
-            },
-        },
-        {
             id: 'quick-settings',
+            section: '快捷操作',
             title: '打开偏好设置',
             subtitle: '展开 LumenTab 右侧实时预览抽屉',
             tag: '设置',
-            score: 790,
+            score: 820,
             action: () => {
                 closeSpotlight()
                 document.dispatchEvent(new CustomEvent('toggle-settings'))
             },
         },
-    ]
-
-    for (const tab of recentTabs) {
-        rows.push({
-            id: `recent-${tab.id}`,
-            title: tab.title,
-            subtitle: tab.subtitle,
-            tag: '标签页',
-            score: tab.score,
-            action: async () => {
-                closeSpotlight()
-                if (tab.tabId !== undefined) {
-                    await teleportToTab(tab.tabId, tab.windowId)
-                }
-            },
-        })
-    }
+    )
 
     return rows
 }
@@ -1118,8 +1160,17 @@ function renderList(): void {
     }
 
     listEl.innerHTML = ''
+    let lastSection: string | undefined
     for (let i = 0; i < activeRows.length; i++) {
         const row = activeRows[i]
+        if (row.section && row.section !== lastSection) {
+            lastSection = row.section
+            const sectionEl = document.createElement('div')
+            sectionEl.className = 'addon-spot-section'
+            sectionEl.setAttribute('aria-hidden', 'true')
+            sectionEl.textContent = row.section
+            listEl.appendChild(sectionEl)
+        }
         const btn = document.createElement('button')
         btn.type = 'button'
         btn.className = 'addon-spot-item' + (i === activeIndex ? ' active' : '')
@@ -1179,14 +1230,15 @@ function scheduleTeleportSearch(query: string): void {
             if (seq !== tpSeq) return
             teleportTabs = res.tabs
             teleportBookmarks = res.bookmarks
-            updateTeleportBanner(res.perm.supported && !res.perm.allGranted)
+            teleportNeedsAuth = res.perm.supported && !res.perm.allGranted
+            updateTeleportAuthChip()
             renderList()
         })
     }, 60)
 }
 
-function updateTeleportBanner(show: boolean): void {
-    tpBannerEl?.classList.toggle('hidden', !show)
+function updateTeleportAuthChip(): void {
+    tpAuthChipEl?.classList.toggle('hidden', !teleportNeedsAuth)
 }
 
 function ensureDom(): void {
@@ -1214,7 +1266,7 @@ function ensureDom(): void {
     inputEl.type = 'text'
     inputEl.autocomplete = 'off'
     inputEl.spellcheck = false
-    inputEl.placeholder = '搜网站、书签、算术，或输入命令…'
+    inputEl.placeholder = '搜网站、书签、算术，或 “bz 关键词” 站内搜…'
     inputEl.setAttribute('aria-label', 'Spotlight 输入')
 
     const hint = document.createElement('span')
@@ -1223,57 +1275,53 @@ function ensureDom(): void {
 
     head.append(icon, badgeEl, inputEl, hint)
 
-    tpBannerEl = document.createElement('div')
-    tpBannerEl.className = 'addon-spot-banner hidden'
-    const tpText = document.createElement('span')
-    tpText.textContent = '按需授权后可瞬移已打开标签页与书签'
-    const tpBtn = document.createElement('button')
-    tpBtn.type = 'button'
-    tpBtn.textContent = '授权开启'
-    tpBtn.addEventListener('click', () => {
-        void requestTeleportPermissions().then((perm) => {
-            updateTeleportBanner(perm.supported && !perm.allGranted)
-            if (perm.tabs || perm.bookmarks) {
-                showAddonToast('已开启标签页与书签瞬移')
-                if (inputEl) scheduleTeleportSearch(inputEl.value)
-            }
-            inputEl?.focus()
-        })
-    })
-    tpBannerEl.append(tpText, tpBtn)
-
     listEl = document.createElement('div')
     listEl.id = 'addon-spotlight-list'
     listEl.setAttribute('role', 'listbox')
 
     const footer = document.createElement('div')
     footer.className = 'addon-spot-footer'
-    const chips: Array<{ label: string; fill: string }> = [
-        { label: '> 命令', fill: '> ' },
-        { label: '> add 添链接', fill: '> add ' },
-    ]
-    for (const chip of chips) {
-        const btn = document.createElement('button')
-        btn.type = 'button'
-        btn.className = 'addon-spot-chip'
-        btn.textContent = chip.label
-        btn.addEventListener('click', () => {
-            if (!inputEl) return
-            inputEl.value = chip.fill
-            activeIndex = 0
-            renderList()
-            inputEl.focus()
-            const len = inputEl.value.length
-            inputEl.setSelectionRange(len, len)
-        })
-        footer.appendChild(btn)
-    }
+
+    const addChip = document.createElement('button')
+    addChip.type = 'button'
+    addChip.className = 'addon-spot-chip'
+    addChip.textContent = '+ 添加链接'
+    addChip.addEventListener('click', () => {
+        closeSpotlight()
+        openQuickAddDialog()
+    })
+    footer.appendChild(addChip)
+
+    const cmdChip = document.createElement('button')
+    cmdChip.type = 'button'
+    cmdChip.className = 'addon-spot-chip'
+    cmdChip.textContent = '> 全部命令'
+    cmdChip.addEventListener('click', () => {
+        if (!inputEl) return
+        inputEl.value = '> '
+        activeIndex = 0
+        renderList()
+        inputEl.focus({ preventScroll: true })
+        const len = inputEl.value.length
+        inputEl.setSelectionRange(len, len)
+    })
+    footer.appendChild(cmdChip)
+
+    tpAuthChipEl = document.createElement('button')
+    tpAuthChipEl.type = 'button'
+    tpAuthChipEl.className = 'addon-spot-chip hidden'
+    tpAuthChipEl.textContent = '开启书签搜'
+    tpAuthChipEl.addEventListener('click', () => {
+        triggerTeleportAuth()
+    })
+    footer.appendChild(tpAuthChipEl)
+
     const kbdLegend = document.createElement('span')
     kbdLegend.className = 'addon-spot-kbd-hint'
-    kbdLegend.textContent = '↑↓ 选 · Enter 确认 · Esc 关闭'
+    kbdLegend.textContent = 'Alt+Q 盲打 · ↑↓ 选 · Enter 开 · Shift+Enter 新标签'
     footer.appendChild(kbdLegend)
 
-    panelEl.append(head, tpBannerEl, listEl, footer)
+    panelEl.append(head, listEl, footer)
     document.body.appendChild(panelEl)
 
     inputEl.addEventListener('input', () => {
@@ -1378,7 +1426,9 @@ export function openSpotlight(initialQuery = ''): void {
     })
 
     void getTeleportPermissionState().then((perm) => {
-        updateTeleportBanner(perm.supported && !perm.allGranted)
+        teleportNeedsAuth = perm.supported && !perm.allGranted
+        updateTeleportAuthChip()
+        if (open && inputEl && !inputEl.value.trim()) renderList()
         if (perm.tabs) {
             void listRecentOpenTabs(4).then((tabs) => {
                 recentTabs = tabs

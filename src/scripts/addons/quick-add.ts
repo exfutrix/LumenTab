@@ -1,11 +1,24 @@
 import { quickLinks } from '../features/links/index.ts'
+import { isElem, isLink } from '../features/links/helpers.ts'
 import { storage } from '../storage.ts'
 import { showAddonToast } from './addon-toast.ts'
+import type { LinkElem } from '../../types/shared.ts'
 
 export interface ParsedLinkInput {
     title: string
     url: string
 }
+
+const QUICK_STARTERS: ReadonlyArray<ParsedLinkInput> = [
+    { title: '哔哩哔哩', url: 'https://www.bilibili.com/' },
+    { title: 'GitHub', url: 'https://github.com/' },
+    { title: '知乎', url: 'https://www.zhihu.com/' },
+    { title: 'YouTube', url: 'https://www.youtube.com/' },
+    { title: 'MDN', url: 'https://developer.mozilla.org/zh-CN/' },
+    { title: '豆瓣', url: 'https://www.douban.com/' },
+    { title: 'ChatGPT', url: 'https://chatgpt.com/' },
+    { title: '掘金', url: 'https://juejin.cn/' },
+]
 
 const KNOWN_HOST_TITLES: Record<string, string> = {
     'github.com': 'GitHub',
@@ -156,10 +169,82 @@ let groupRowEl: HTMLLabelElement | null = null
 let groupSelectEl: HTMLSelectElement | null = null
 let countEl: HTMLSpanElement | null = null
 let submitBtnEl: HTMLButtonElement | null = null
+let startersEl: HTMLDivElement | null = null
+let savedCountEl: HTMLSpanElement | null = null
+let savedListEl: HTMLDivElement | null = null
+let savedLinks: LinkElem[] = []
 let dialogOpen = false
 
 function isImeEvent(event: KeyboardEvent): boolean {
     return Boolean(event.isComposing || event.keyCode === 229)
+}
+
+function normalizeUrlKey(raw: string): string {
+    return (normalizeLinkUrl(raw) ?? raw).replace(/\/$/, '').toLowerCase()
+}
+
+function updateStarterStates(): void {
+    if (!startersEl) return
+    const queued = new Set(parseBulkLinks(textareaEl?.value ?? '').map((item) => normalizeUrlKey(item.url)))
+    const saved = new Set(savedLinks.map((item) => normalizeUrlKey(item.url)))
+    for (const btn of startersEl.querySelectorAll<HTMLButtonElement>('.addon-qa-starter-pill')) {
+        const key = normalizeUrlKey(btn.dataset.url ?? '')
+        const added = saved.has(key) || queued.has(key)
+        btn.classList.toggle('is-added', added)
+        btn.setAttribute('aria-pressed', added ? 'true' : 'false')
+    }
+}
+
+function renderSavedLinks(): void {
+    if (!savedCountEl || !savedListEl) return
+    savedCountEl.textContent = `已保存链接（${savedLinks.length}）`
+    savedListEl.innerHTML = ''
+
+    if (savedLinks.length === 0) {
+        const empty = document.createElement('p')
+        empty.className = 'addon-qa-saved-empty'
+        empty.textContent = '还没有链接，点上方常用推荐或粘贴网址即可快速开始'
+        savedListEl.appendChild(empty)
+        return
+    }
+
+    for (const link of savedLinks) {
+        const row = document.createElement('div')
+        row.className = 'addon-qa-saved-row'
+
+        const info = document.createElement('div')
+        info.className = 'addon-qa-saved-info'
+        const name = document.createElement('span')
+        name.className = 'addon-qa-saved-title'
+        name.textContent = link.title || inferTitleFromUrl(link.url)
+        const host = document.createElement('span')
+        host.className = 'addon-qa-saved-host'
+        try {
+            host.textContent = new URL(link.url).hostname.replace(/^www\./, '')
+        } catch {
+            host.textContent = link.url
+        }
+        info.append(name, host)
+
+        const delBtn = document.createElement('button')
+        delBtn.type = 'button'
+        delBtn.className = 'addon-qa-del'
+        delBtn.textContent = '✕'
+        const displayName = name.textContent || '链接'
+        delBtn.setAttribute('aria-label', `删除 ${displayName}`)
+        delBtn.title = '删除'
+        delBtn.addEventListener('click', () => {
+            void quickLinks(undefined, { deleteLinks: [link._id] }).then(() => {
+                savedLinks = savedLinks.filter((item) => item._id !== link._id)
+                renderSavedLinks()
+                updateStarterStates()
+                showAddonToast(`已删除：${displayName}`)
+            })
+        })
+
+        row.append(info, delBtn)
+        savedListEl.appendChild(row)
+    }
 }
 
 function updatePreview(): ParsedLinkInput[] {
@@ -167,12 +252,13 @@ function updatePreview(): ParsedLinkInput[] {
     if (countEl) {
         countEl.textContent = parsed.length > 0
             ? `已识别 ${parsed.length} 条链接`
-            : '支持每行一条：网址 / 标题 网址 / 标题 | 网址 / [标题](网址)'
+            : '每行一条：网址 / 标题 网址 / 标题 | 网址 / [标题](网址)'
     }
     if (submitBtnEl) {
         submitBtnEl.disabled = parsed.length === 0
         submitBtnEl.textContent = parsed.length > 0 ? `添加 ${parsed.length} 条` : '添加链接'
     }
+    updateStarterStates()
     return parsed
 }
 
@@ -185,7 +271,12 @@ async function submitQuickAdd(): Promise<void> {
     const payload = items.map((item) => group ? { ...item, group } : item)
     closeQuickAddDialog()
     await quickLinks(undefined, { addLinks: payload })
-    showAddonToast(`已添加 ${items.length} 个链接`)
+    const sync = await storage.sync.get('quicklinks')
+    showAddonToast(
+        sync.quicklinks
+            ? `已添加 ${items.length} 个链接`
+            : `已添加 ${items.length} 个链接（可在 Spotlight 直接首拼搜索）`,
+    )
 }
 
 function ensureDom(): void {
@@ -208,7 +299,7 @@ function ensureDom(): void {
     const header = document.createElement('div')
     header.className = 'addon-qa-head'
     const title = document.createElement('strong')
-    title.textContent = '快速 / 批量添加链接'
+    title.textContent = '添加与管理链接'
     const closeBtn = document.createElement('button')
     closeBtn.type = 'button'
     closeBtn.className = 'addon-qa-close'
@@ -218,6 +309,33 @@ function ensureDom(): void {
         closeQuickAddDialog()
     })
     header.append(title, closeBtn)
+
+    startersEl = document.createElement('div')
+    startersEl.className = 'addon-qa-starters'
+    startersEl.setAttribute('role', 'group')
+    startersEl.setAttribute('aria-label', '常用推荐网站')
+    for (const starter of QUICK_STARTERS) {
+        const pill = document.createElement('button')
+        pill.type = 'button'
+        pill.className = 'addon-qa-starter-pill'
+        pill.dataset.url = starter.url
+        pill.textContent = `+ ${starter.title}`
+        pill.addEventListener('click', () => {
+            if (!textareaEl) return
+            const key = normalizeUrlKey(starter.url)
+            const hasSaved = savedLinks.some((item) => normalizeUrlKey(item.url) === key)
+            const hasQueued = parseBulkLinks(textareaEl.value).some((item) => normalizeUrlKey(item.url) === key)
+            if (hasSaved || hasQueued) {
+                showAddonToast(hasSaved ? `已保存：${starter.title}` : `已在输入框中：${starter.title}`)
+                return
+            }
+            const prefix = textareaEl.value.trimEnd()
+            textareaEl.value = prefix ? `${prefix}\n${starter.title} ${starter.url}` : `${starter.title} ${starter.url}`
+            updatePreview()
+            textareaEl.focus({ preventScroll: true })
+        })
+        startersEl.appendChild(pill)
+    }
 
     groupRowEl = document.createElement('label')
     groupRowEl.className = 'addon-qa-group'
@@ -289,7 +407,18 @@ function ensureDom(): void {
     })
     actions.append(importBtn, submitBtnEl)
 
-    dialogEl.append(header, groupRowEl, textareaEl, meta, actions)
+    const savedSection = document.createElement('div')
+    savedSection.className = 'addon-qa-saved'
+    const savedHead = document.createElement('div')
+    savedHead.className = 'addon-qa-saved-head'
+    savedCountEl = document.createElement('span')
+    savedCountEl.textContent = '已保存链接（0）'
+    savedHead.appendChild(savedCountEl)
+    savedListEl = document.createElement('div')
+    savedListEl.className = 'addon-qa-saved-list'
+    savedSection.append(savedHead, savedListEl)
+
+    dialogEl.append(header, startersEl, groupRowEl, textareaEl, meta, actions, savedSection)
     document.body.append(backdropEl, dialogEl)
 }
 
@@ -327,6 +456,12 @@ export function openQuickAddDialog(initialText = ''): void {
         }
         const preferred = editable.includes(sync.linkgroups.selected) ? sync.linkgroups.selected : editable[0]
         groupSelectEl.value = preferred
+    })
+
+    void storage.sync.get().then((sync) => {
+        savedLinks = Object.values(sync).filter((val): val is LinkElem => isLink(val) && isElem(val))
+        renderSavedLinks()
+        updateStarterStates()
     })
 
     requestAnimationFrame(() => {

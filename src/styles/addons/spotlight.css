@@ -102,31 +102,17 @@ html[data-theme='light'] #addon-spotlight {
     opacity: 0.72;
 }
 
-.addon-spot-banner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 8px 16px;
-    border-top: 1px solid rgb(127 134 148 / 0.2);
-    font-size: 12px;
-    text-align: left;
-}
-
-.addon-spot-banner.hidden {
-    display: none;
-}
-
-.addon-spot-banner button {
-    flex-shrink: 0;
-    padding: 5px 10px;
-    border: 0;
-    border-radius: 8px;
-    background: var(--addon-accent-adaptive, oklch(0.74 0.075 220));
-    color: #0e131b;
-    font-size: 12px;
+.addon-spot-section {
+    padding: 8px 12px 3px;
+    font-size: 11px;
     font-weight: 600;
-    cursor: pointer;
+    letter-spacing: 0.02em;
+    opacity: 0.52;
+    user-select: none;
+}
+
+.addon-spot-section:first-child {
+    padding-top: 4px;
 }
 
 /* Keep silent body focus ring invisible when opened via Alt+Q */
@@ -497,6 +483,121 @@ html[data-theme='light'] #addon-quick-add {
 .addon-qa-primary:disabled {
     opacity: 0.45;
     cursor: not-allowed;
+}
+
+.addon-qa-starters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.addon-qa-starter-pill {
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgb(127 134 148 / 0.28);
+    background: rgb(127 134 148 / 0.12);
+    color: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.addon-qa-starter-pill:hover {
+    background: rgb(127 134 148 / 0.22);
+}
+
+.addon-qa-starter-pill.is-added {
+    border-color: color-mix(in oklch, rgb(255 255 255 / 0.3) 50%, var(--addon-accent-adaptive, oklch(0.74 0.075 220)));
+    background: color-mix(in oklch, transparent 78%, var(--addon-accent-adaptive, oklch(0.74 0.075 220)));
+    opacity: 0.78;
+}
+
+.addon-qa-saved {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 10px;
+    border-top: 1px solid rgb(127 134 148 / 0.2);
+}
+
+.addon-qa-saved-head {
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0.72;
+}
+
+.addon-qa-saved-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 150px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(127 134 148 / 0.34) transparent;
+}
+
+.addon-qa-saved-empty {
+    margin: 2px 0;
+    font-size: 12px;
+    opacity: 0.56;
+}
+
+.addon-qa-saved-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 10px;
+    background: rgb(127 134 148 / 0.1);
+}
+
+.addon-qa-saved-info {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+}
+
+.addon-qa-saved-title {
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.addon-qa-saved-host {
+    font-size: 11.5px;
+    opacity: 0.54;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.addon-qa-del {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font-size: 12px;
+    opacity: 0.58;
+    cursor: pointer;
+}
+
+.addon-qa-del:hover {
+    opacity: 1;
+    background: rgb(239 68 68 / 0.22);
+    color: #fecaca;
+}
+
+html[data-theme='light'] .addon-qa-del:hover {
+    color: #b91c1c;
 }
 
 @media (prefers-reduced-motion: no-preference) {
