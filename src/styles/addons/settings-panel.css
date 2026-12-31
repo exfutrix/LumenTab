@@ -538,3 +538,15 @@ html[data-theme='light'] #settings #b_reset-first:hover {
         padding: 12px 12px 10px;
     }
 }
+
+body.potato #settings {
+    --set-bg: rgb(20 23 30 / 0.96);
+    --set-header-bg: rgb(20 23 30 / 0.98);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+html[data-theme='light'] body.potato #settings {
+    --set-bg: rgb(246 248 252 / 0.97);
+    --set-header-bg: rgb(246 248 252 / 0.99);
+}

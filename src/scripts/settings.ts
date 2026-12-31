@@ -46,6 +46,17 @@ let settingsInitSync: Sync
 let settingsInitLocal: Local
 let settingsHydrated = false
 let settingsJsonDirty = false
+let timezoneOptionsPopulated = false
+let worldClockOptionsPopulated = false
+let worldClocksSyncData: Sync | null = null
+let drawerDragBound = false
+const WORLD_CLOCK_DEFAULT_ZONES = [
+    'Europe/Paris',
+    'America/Sao_Paulo',
+    'America/Los_Angeles',
+    'Asia/Tokyo',
+    'Asia/Kolkata',
+]
 
 export function settingsInit(sync: Sync, local: Local): void {
     const showsettings = document.getElementById('show-settings')
@@ -130,10 +141,7 @@ function hydrateSettingsPanel(sync: Sync, local: Local): void {
 
         settings.classList.remove('init')
 
-        const worldClockDelay = settings.classList.contains('shown') ? 380 : 0
-        setTimeout(() => {
-            initWorldClocksAndTimezone(sync)
-        }, worldClockDelay)
+        initWorldClocksAndTimezone(sync)
     }, 50)
 }
 
@@ -659,6 +667,9 @@ function initOptionsEvents(): void {
     })
 
     onclickdown(paramId('i_worldclocks'), (_, target) => {
+        if (target.checked) {
+            ensureWorldClockTimezoneOptions()
+        }
         toggleSettingsDropdown('worldclocks_options', target.checked)
         clock(undefined, { worldclocks: target.checked })
     })
@@ -1161,28 +1172,44 @@ function initOptionsEvents(): void {
     }
 }
 
-function initWorldClocksAndTimezone(data: Sync): void {
-    const template = document.getElementById('timezones-select-template') as HTMLTemplateElement
-    const citiesSelector = 'input[name="worldclock-city"]'
-    const timezonesSelector = '.worldclocks-item select'
-    const cities = document.querySelectorAll<HTMLSelectElement>(citiesSelector)
+function ensureTimezoneOptions(): void {
+    if (timezoneOptionsPopulated) {
+        return
+    }
+    const template = document.getElementById('timezones-select-template') as HTMLTemplateElement | null
     const timezone = document.querySelector<HTMLSelectElement>('#i_timezone')
-    const timezones = document.querySelectorAll<HTMLSelectElement>(timezonesSelector)
-    const zones = ['Europe/Paris', 'America/Sao_Paulo', 'America/Los_Angeles', 'Asia/Tokyo', 'Asia/Kolkata']
+    if (!template || !timezone) {
+        return
+    }
+    timezoneOptionsPopulated = true
+    timezone.appendChild(template.content.cloneNode(true))
+    timezone.value = worldClocksSyncData?.clock?.timezone || 'auto'
+}
 
-    // 1. Add options to selects
-
-    for (const select of timezones) {
+function ensureWorldClockTimezoneOptions(): void {
+    if (worldClockOptionsPopulated) {
+        return
+    }
+    const template = document.getElementById('timezones-select-template') as HTMLTemplateElement | null
+    const timezones = document.querySelectorAll<HTMLSelectElement>('.worldclocks-item select')
+    if (!template || timezones.length === 0) {
+        return
+    }
+    worldClockOptionsPopulated = true
+    timezones.forEach((select, i) => {
         select.appendChild(template.content.cloneNode(true))
-    }
+        select.value = worldClocksSyncData?.worldclocks[i]?.timezone ?? WORLD_CLOCK_DEFAULT_ZONES[i]
+    })
+}
 
-    if (timezone) {
-        timezone.appendChild(template.content.cloneNode(true))
-    }
+function initWorldClocksAndTimezone(data: Sync): void {
+    const cities = document.querySelectorAll<HTMLInputElement>('input[name="worldclock-city"]')
+    const timezone = document.querySelector<HTMLSelectElement>('#i_timezone')
+    const timezones = document.querySelectorAll<HTMLSelectElement>('.worldclocks-item select')
 
-    // 2. Add events & values
+    worldClocksSyncData = data
 
-    cities?.forEach((input, i) => {
+    cities.forEach((input, i) => {
         input.addEventListener('input', () => {
             clock(undefined, { world: { index: i, region: input.value } })
         })
@@ -1192,19 +1219,30 @@ function initWorldClocksAndTimezone(data: Sync): void {
         }
     })
 
-    timezones?.forEach((select, i) => {
+    timezones.forEach((select, i) => {
+        select.addEventListener('focus', ensureWorldClockTimezoneOptions)
+        select.addEventListener('pointerdown', ensureWorldClockTimezoneOptions)
         select.addEventListener('change', (event: Event) => {
-            const select = event.target as HTMLSelectElement
-            const timezone = select.value
-            clock(undefined, { world: { index: i, timezone: timezone } })
+            const target = event.target as HTMLSelectElement
+            clock(undefined, { world: { index: i, timezone: target.value } })
         })
-
-        select.value = data.worldclocks[i]?.timezone ?? zones[i]
     })
 
     if (timezone) {
-        timezone.value = data.clock.timezone
+        timezone.addEventListener('focus', ensureTimezoneOptions)
+        timezone.addEventListener('pointerdown', ensureTimezoneOptions)
+        if (!data.clock.timezone || data.clock.timezone === 'auto') {
+            timezone.value = 'auto'
+        }
     }
+
+    document.addEventListener('addon-settings-widgets-open', () => {
+        ensureTimezoneOptions()
+        const wcToggle = document.getElementById('i_worldclocks') as HTMLInputElement | null
+        if (worldClocksSyncData?.clock?.worldclocks || wcToggle?.checked) {
+            ensureWorldClockTimezoneOptions()
+        }
+    })
 }
 
 function translatePlaceholders(): void {
@@ -1282,9 +1320,13 @@ function showall(val: boolean, event: boolean): void {
     }
 }
 
+export function getAppVersion(): string {
+    return EXTENSION?.runtime?.getManifest?.().version ?? '1.0.0'
+}
+
 function settingsFooter(): void {
     const version = document.getElementById('version') as HTMLAnchorElement | null
-    const appVersion = EXTENSION?.runtime?.getManifest?.().version ?? '1.0.0'
+    const appVersion = getAppVersion()
 
     if (version) {
         version.textContent = `v${appVersion}`
@@ -1314,6 +1356,10 @@ function settingsDrawerBar(): void {
 }
 
 function drawerDragEvents(): void {
+    if (drawerDragBound) {
+        return
+    }
+    drawerDragBound = true
     const mobileDragZone = document.getElementById('mobile-drag-zone') as HTMLElement
     const settingsDom = document.getElementById('settings') as HTMLElement
     let settingsVh = -75
@@ -1439,9 +1485,13 @@ async function copySettings(): Promise<void> {
     }
 }
 
-function withExportableAddons(data: Sync): Sync & { lumentabAddons: AddonConfig } {
+export function withExportableAddons(data: Sync): Sync & { lumentabAddons: AddonConfig } {
     return {
         ...data,
+        about: {
+            browser: PLATFORM,
+            version: getAppVersion(),
+        },
         lumentabAddons: getExportableAddonConfig(),
     }
 }
@@ -1463,7 +1513,7 @@ async function saveImportFile(): Promise<void> {
     const blob = new Blob([bytes], { type: 'application/json;charset=utf-8' })
     const href = URL.createObjectURL(blob)
 
-    const appVersion = EXTENSION?.runtime?.getManifest?.().version ?? '1.0.0'
+    const appVersion = getAppVersion()
     a.setAttribute('href', href)
     a.setAttribute('tabindex', '-1')
     a.setAttribute('download', `lumentab-${appVersion} ${yyyymmdd} ${hhmmss}.json`)
@@ -1616,7 +1666,6 @@ export function updateSettingsJson(data?: Sync): void {
 
         if (pre && data.about) {
             const orderedJson = stringify(withExportableAddons(data))
-            data.about.browser = PLATFORM
             pre.value = orderedJson
         }
     }

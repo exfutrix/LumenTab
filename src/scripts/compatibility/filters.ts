@@ -24,7 +24,7 @@ export function addLateEveningToCustomGreetings(data: Import): Import {
         data.greetingscustom = SYNC_DEFAULT.greetingscustom
     }
 
-    data.greetingscustom.lateevening = ''
+    data.greetingscustom.lateevening = data.greetingscustom.lateevening ?? ''
 
     return data
 }

@@ -11,6 +11,31 @@ import type { Sync } from '../../types/sync.ts'
  * 3. Export these filters in your condition
  */
 
+const LEGACY_BONJOURR_KEYS = [
+    'background_type',
+    'background_blur',
+    'background_bright',
+    'links',
+    'linktabs',
+    'dynamic',
+    'unsplash',
+    'usdate',
+    'searchbar_engine',
+    'searchbar_newtab',
+] as const
+
+export function isLumenTabExportData(data: Partial<Sync>): boolean {
+    const version = data?.about?.version
+    if (typeof version !== 'string') {
+        return false
+    }
+    const ver = toSemVer(version)
+    if (ver.major < 1 || ver.major >= 10) {
+        return false
+    }
+    return !LEGACY_BONJOURR_KEYS.some((key) => key in data)
+}
+
 export function filterData(from: 'update', current: Sync): Sync
 export function filterData(from: 'import', current: Sync, target: Partial<Sync>): Sync
 export function filterData(from: 'update' | 'import', current: Sync, target?: Partial<Sync>): Sync {
@@ -18,13 +43,14 @@ export function filterData(from: 'update' | 'import', current: Sync, target?: Pa
     let newtarget = target ?? {}
 
     if (from === 'update') {
-        const user = toSemVer(newcurrent.about.version)
+        const user = isLumenTabExportData(newcurrent) ? toSemVer(CURRENT_VERSION) : toSemVer(newcurrent.about.version)
         newcurrent = filterByVersion(newcurrent, user) as Sync
     }
 
     if (from === 'import') {
         // Prepare imported data compatibility
-        newtarget = filterByVersion(newtarget, toSemVer(undefined))
+        const importVersion = isLumenTabExportData(newtarget) ? toSemVer(CURRENT_VERSION) : toSemVer(undefined)
+        newtarget = filterByVersion(newtarget, importVersion)
 
         // Detect if merging between settings is needed
         const currentKeyAmount = Object.keys(newcurrent).length

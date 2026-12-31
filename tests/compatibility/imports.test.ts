@@ -1,10 +1,10 @@
-import { assert } from '@std/assert'
+import { assert, assertEquals } from '@std/assert'
 import '../init.ts'
 
 // Import script after test init, document needs to be loaded first
-import { SYNC_DEFAULT } from '../../src/scripts/defaults.ts'
-import { filterData } from '../../src/scripts/compatibility/apply.ts'
-import type { Link } from '../../src/types/shared.ts'
+import { CURRENT_VERSION, SYNC_DEFAULT } from '../../src/scripts/defaults.ts'
+import { filterData, isLumenTabExportData } from '../../src/scripts/compatibility/apply.ts'
+import type { Link, LinkElem } from '../../src/types/shared.ts'
 
 const defaults = structuredClone(SYNC_DEFAULT)
 
@@ -146,5 +146,95 @@ Deno.test('20.4.2-default', async (t) => {
 
     await t.step('Keep default link groups', () => {
         assert(JSON.stringify(res.linkgroups.groups) === `["default"]`)
+    })
+})
+
+Deno.test('LumenTab 1.0.0 export round-trip preserves full config without legacy corruption', async (t) => {
+    const legacy10 = JSON.parse(Deno.readTextFileSync('./tests/compatibility/configs/10.0.0.json'))
+    const legacy20 = JSON.parse(Deno.readTextFileSync('./tests/compatibility/configs/20.4.2.json'))
+
+    await t.step('isLumenTabExportData distinguishes LumenTab 1.x from legacy Bonjourr configs', () => {
+        assertEquals(isLumenTabExportData(legacy10), false)
+        assertEquals(isLumenTabExportData(legacy20), false)
+        assertEquals(isLumenTabExportData({ time: false, lang: 'en' }), false)
+        assertEquals(
+            isLumenTabExportData({
+                ...structuredClone(SYNC_DEFAULT),
+                about: { browser: 'chrome', version: '1.0.0' },
+            }),
+            true,
+        )
+        assertEquals(
+            isLumenTabExportData({
+                about: { browser: 'chrome', version: '1.0.0' },
+                background_type: 'local',
+            } as Partial<typeof SYNC_DEFAULT>),
+            false,
+        )
+    })
+
+    await t.step('Round-trip preserves customized sync fields and strips lumentabAddons', () => {
+        const exported = {
+            ...structuredClone(SYNC_DEFAULT),
+            about: { browser: 'chrome' as const, version: '1.0.0' },
+            lang: 'en' as const,
+            dark: 'enable' as const,
+            css: '/* lumen-roundtrip */',
+            review: 0,
+            greetingscustom: {
+                morning: 'Good morning',
+                afternoon: 'Good afternoon',
+                evening: 'Good evening',
+                lateevening: 'Custom late evening',
+                night: 'Good night',
+            },
+            linkgroups: {
+                on: true,
+                selected: 'work',
+                groups: ['default', 'work'],
+                pinned: ['work'],
+                synced: [],
+            },
+            notes: {
+                on: true,
+                width: 48,
+                opacity: 0.25,
+                align: 'left' as const,
+                text: 'hello notes',
+            },
+            linksabc123: {
+                _id: 'linksabc123',
+                order: 0,
+                parent: 'work',
+                title: 'Example',
+                url: 'https://example.com/',
+            },
+            linksdef456: {
+                _id: 'linksdef456',
+                order: 1,
+                parent: 'default',
+                title: 'Default Site',
+                url: 'https://default.example/',
+            },
+            lumentabAddons: {
+                version: 1,
+                spotlight: { onboarded: true },
+            },
+        }
+
+        const res = filterData('import', structuredClone(defaults), exported as unknown as Partial<typeof defaults>)
+
+        assertEquals(res.about.version, CURRENT_VERSION)
+        assertEquals('lumentabAddons' in res, false)
+        assertEquals(res.lang, 'en')
+        assertEquals(res.dark, 'enable')
+        assertEquals(res.css, '/* lumen-roundtrip */')
+        assertEquals(res.review, 0)
+        assertEquals(res.greetingscustom.lateevening, 'Custom late evening')
+        assertEquals(res.linkgroups.groups, ['default', 'work'])
+        assertEquals(res.linkgroups.pinned, ['work'])
+        assertEquals(res.notes?.text, 'hello notes')
+        assertEquals((res.linksabc123 as LinkElem | undefined)?.url, 'https://example.com/')
+        assertEquals((res.linksdef456 as LinkElem | undefined)?.url, 'https://default.example/')
     })
 })

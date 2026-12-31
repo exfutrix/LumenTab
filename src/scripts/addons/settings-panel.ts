@@ -140,6 +140,10 @@ function setActiveTab(tab: SettingsTabId, animate = true): void {
         applySearchFilter('')
     }
 
+    if (tab === 'widgets') {
+        document.dispatchEvent(new Event('addon-settings-widgets-open'))
+    }
+
     if (tab === 'general') {
         document.dispatchEvent(new Event('addon-settings-json-open'))
     }
@@ -218,6 +222,9 @@ function applySearchFilter(rawQuery: string): void {
         }
 
         block.classList.toggle('addon-set-match', anyRowMatch)
+        if (anyRowMatch && block.dataset.addonTab === 'widgets') {
+            document.dispatchEvent(new Event('addon-settings-widgets-open'))
+        }
     }
 
     if (emptyEl) {

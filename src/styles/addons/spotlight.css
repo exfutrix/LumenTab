@@ -1089,3 +1089,21 @@ html[data-theme='light'] .addon-qa-del:hover {
             visibility 0s linear 0s;
     }
 }
+
+body.potato #addon-spotlight,
+body.potato #addon-quick-add {
+    background: rgb(20 23 30 / 0.96);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+html[data-theme='light'] body.potato #addon-spotlight,
+html[data-theme='light'] body.potato #addon-quick-add {
+    background: rgb(250 251 254 / 0.98);
+}
+
+body.potato #addon-quick-add-backdrop {
+    background: rgb(6 10 18 / 0.46);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}

@@ -128,3 +128,13 @@ body.addon-settings-open #addon-widget-dock {
         transform: none;
     }
 }
+
+body.potato #show-settings:hover button,
+body.potato #show-settings.shown button,
+body.potato #addon-widget-dock button:hover,
+body.potato #addon-widget-dock button.is-active,
+body.potato #addon-widget-dock button:focus-visible,
+html[data-theme='light'] body.potato #show-settings.shown button {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}

@@ -138,3 +138,9 @@ body.addon-pomodoro-idle #popup {
         gap: 1.8em;
     }
 }
+
+body.potato #pomodoro_container:not(.hidden) #pmdr_modes,
+body.potato #pomodoro_container:not(.hidden) #bottomControls button {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}

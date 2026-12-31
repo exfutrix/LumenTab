@@ -655,6 +655,37 @@ async function submitBulkAdd(): Promise<void> {
     }
 }
 
+export function resolveQuickAddEscapeAction(state: {
+    dialogOpen: boolean
+    isComposing: boolean
+    keyCode: number
+    key: string
+    code: string
+    repeat: boolean
+    editing: boolean
+    filterActiveWithQuery: boolean
+}): 'ignore' | 'swallow' | 'cancel-edit' | 'clear-filter' | 'close' {
+    if (!state.dialogOpen) {
+        return 'ignore'
+    }
+    if (state.key !== 'Escape' && state.code !== 'Escape') {
+        return 'ignore'
+    }
+    if (state.isComposing || state.keyCode === 229) {
+        return 'ignore'
+    }
+    if (state.repeat) {
+        return 'swallow'
+    }
+    if (state.editing) {
+        return 'cancel-edit'
+    }
+    if (state.filterActiveWithQuery) {
+        return 'clear-filter'
+    }
+    return 'close'
+}
+
 export function hitTestElementRect(
     rect:
         | { left: number; right: number; top: number; bottom: number; width: number; height: number }
@@ -992,6 +1023,37 @@ function ensureDom(): void {
     document.addEventListener('addon-settings-open', () => {
         closeQuickAddDialog()
     })
+    globalThis.addEventListener('keydown', (event: KeyboardEvent) => {
+        const action = resolveQuickAddEscapeAction({
+            dialogOpen,
+            isComposing: event.isComposing,
+            keyCode: event.keyCode,
+            key: event.key,
+            code: event.code,
+            repeat: event.repeat,
+            editing: editingId !== null,
+            filterActiveWithQuery: event.target === filterInputEl && Boolean(filterQuery),
+        })
+        if (action === 'ignore') {
+            return
+        }
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        if (action === 'cancel-edit') {
+            editingId = null
+            renderSavedLinks()
+            return
+        }
+        if (action === 'clear-filter') {
+            filterQuery = ''
+            if (filterInputEl) filterInputEl.value = ''
+            renderSavedLinks()
+            return
+        }
+        if (action === 'close') {
+            closeQuickAddDialog()
+        }
+    }, true)
     globalThis.addEventListener('resize', () => {
         if (dialogOpen) placeTabCapsule(false)
     })

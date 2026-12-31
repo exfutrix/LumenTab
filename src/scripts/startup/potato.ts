@@ -1,5 +1,12 @@
 import { BROWSER } from '../defaults.ts'
 
+export function isSoftwareWebglRenderer(vendor: string, renderer: string): boolean {
+    if (vendor.includes('Google') && renderer.includes('SwiftShader')) {
+        return true
+    }
+    return /swiftshader|llvmpipe|softpipe|software rasterizer|microsoft basic render driver|\bwarp\b/i.test(renderer)
+}
+
 export function setPotatoComputerMode(): void {
     if (BROWSER === 'firefox' || BROWSER === 'safari') {
         // firefox fingerprinting protection disables webgl info, smh
@@ -20,16 +27,18 @@ export function setPotatoComputerMode(): void {
     const gl = canvas?.getContext('webgl')
     const debugInfo = gl?.getExtension('WEBGL_debug_renderer_info')
 
-    if (BROWSER === 'chrome' && !gl) {
+    if ((BROWSER === 'chrome' || BROWSER === 'edge' || BROWSER === 'opera') && !gl) {
+        localStorage.potato = 'yes'
+        localStorage.lastPotatoCheck = String(Date.now())
         document.body.classList.add('potato')
         return
     }
 
-    const vendor = gl?.getParameter(debugInfo?.UNMASKED_VENDOR_WEBGL ?? 0).toString()
-    const renderer = gl?.getParameter(debugInfo?.UNMASKED_RENDERER_WEBGL ?? 0).toString()
-    const detectedPotato = vendor.includes('Google') && renderer.includes('SwiftShader')
+    const vendor = String(gl?.getParameter(debugInfo?.UNMASKED_VENDOR_WEBGL ?? 0) ?? '')
+    const renderer = String(gl?.getParameter(debugInfo?.UNMASKED_RENDERER_WEBGL ?? 0) ?? '')
+    const detectedPotato = isSoftwareWebglRenderer(vendor, renderer)
 
     localStorage.potato = detectedPotato ? 'yes' : 'no'
-    localStorage.lastPotatoCheck = Date.now()
+    localStorage.lastPotatoCheck = String(Date.now())
     document.body.classList.toggle('potato', detectedPotato)
 }

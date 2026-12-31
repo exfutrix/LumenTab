@@ -10,7 +10,14 @@ import {
     resolveSiteSearchTemplate,
 } from '../../src/scripts/addons/spotlight.ts'
 import { scoreUrlMatch } from '../../src/scripts/addons/site-match.ts'
-import { hitTestElementRect, parseBulkLinks, parseSingleLinkLine } from '../../src/scripts/addons/quick-add.ts'
+import {
+    hitTestElementRect,
+    parseBulkLinks,
+    parseSingleLinkLine,
+    resolveQuickAddEscapeAction,
+} from '../../src/scripts/addons/quick-add.ts'
+import { isSoftwareWebglRenderer } from '../../src/scripts/startup/potato.ts'
+import { withExportableAddons } from '../../src/scripts/settings.ts'
 import { classifyLocalBackgroundFile } from '../../src/scripts/features/backgrounds/local.ts'
 import type { LinkElem } from '../../src/types/shared.ts'
 import { matchesWithPinyin } from '../../src/scripts/addons/pinyin.ts'
@@ -1019,7 +1026,10 @@ Deno.test('Audit tail fixes: dark-ink icons, drawer resize/JSON perf, corrupt up
     assertEquals(settingsTs.includes("document.dispatchEvent(new Event('addon-settings-open'))"), true)
     assertEquals(settingsTs.includes('settingsJsonDirty'), true)
     assertEquals(settingsTs.includes('addon-settings-json-open'), true)
-    assertEquals(settingsTs.includes('const worldClockDelay ='), true)
+    assertEquals(settingsTs.includes('addon-settings-widgets-open'), true)
+    assertEquals(settingsTs.includes('function ensureTimezoneOptions'), true)
+    assertEquals(settingsTs.includes('function ensureWorldClockTimezoneOptions'), true)
+    assertEquals(settingsTs.includes('drawerDragBound'), true)
 
     const panelTs = await Deno.readTextFile(new URL('../../src/scripts/addons/settings-panel.ts', import.meta.url))
     assertEquals(panelTs.includes("document.dispatchEvent(new Event('addon-settings-json-open'))"), true)
@@ -1073,4 +1083,67 @@ Deno.test('Audit tail fixes: dark-ink icons, drawer resize/JSON perf, corrupt up
 
     const soundTs = await Deno.readTextFile(new URL('../../src/scripts/addons/soundscape.ts', import.meta.url))
     assertEquals(soundTs.includes("document.addEventListener('addon-settings-open'"), true)
+})
+
+Deno.test('Option 1 fixes: potato zero-blur, lazy timezones, QuickAdd Escape capture, export version 1.0.0', async () => {
+    // 1. Software WebGL renderer detection
+    assertEquals(isSoftwareWebglRenderer('Google Inc.', 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device))'), true)
+    assertEquals(isSoftwareWebglRenderer('', 'llvmpipe (LLVM 15.0.7, 256 bits)'), true)
+    assertEquals(isSoftwareWebglRenderer('', 'Gallium 0.4 on softpipe'), true)
+    assertEquals(isSoftwareWebglRenderer('', 'Microsoft Basic Render Driver'), true)
+    assertEquals(isSoftwareWebglRenderer('', 'ANGLE (Microsoft WARP)'), true)
+    assertEquals(isSoftwareWebglRenderer('NVIDIA', 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4080 Direct3D11)'), false)
+    assertEquals(isSoftwareWebglRenderer('Apple', 'Apple M3 Pro'), false)
+    assertEquals(isSoftwareWebglRenderer('AMD', 'AMD Radeon RX 7800 XT'), false)
+    assertEquals(isSoftwareWebglRenderer('Intel', 'Intel(R) Iris(R) Xe Graphics'), false)
+
+    // 2. All 7 addon CSS files disable backdrop-filter under body.potato while keeping non-potato blur rules
+    const cssFiles = [
+        '../../src/styles/addons/settings-panel.css',
+        '../../src/styles/addons/spotlight.css',
+        '../../src/styles/addons/soundscape.css',
+        '../../src/styles/addons/widgets-overlay.css',
+        '../../src/styles/addons/corner-controls.css',
+        '../../src/styles/addons/pomodoro-focus.css',
+        '../../src/styles/addons/group-switch.css',
+    ]
+    for (const rel of cssFiles) {
+        const css = await Deno.readTextFile(new URL(rel, import.meta.url))
+        assertEquals(css.includes('body.potato'), true, `${rel} missing body.potato rule`)
+        assertEquals(css.includes('backdrop-filter: none;'), true, `${rel} missing backdrop-filter: none`)
+        assertEquals(css.includes('backdrop-filter: blur('), true, `${rel} should keep non-potato blur rule`)
+    }
+
+    // 3. QuickAdd global Escape resolver with IME guard
+    const base = {
+        dialogOpen: true,
+        isComposing: false,
+        keyCode: 27,
+        key: 'Escape',
+        code: 'Escape',
+        repeat: false,
+        editing: false,
+        filterActiveWithQuery: false,
+    }
+    assertEquals(resolveQuickAddEscapeAction(base), 'close')
+    assertEquals(resolveQuickAddEscapeAction({ ...base, editing: true }), 'cancel-edit')
+    assertEquals(resolveQuickAddEscapeAction({ ...base, filterActiveWithQuery: true }), 'clear-filter')
+    assertEquals(resolveQuickAddEscapeAction({ ...base, isComposing: true }), 'ignore')
+    assertEquals(resolveQuickAddEscapeAction({ ...base, keyCode: 229 }), 'ignore')
+    assertEquals(resolveQuickAddEscapeAction({ ...base, repeat: true }), 'swallow')
+    assertEquals(resolveQuickAddEscapeAction({ ...base, dialogOpen: false }), 'ignore')
+    assertEquals(resolveQuickAddEscapeAction({ ...base, key: 'Enter', code: 'Enter' }), 'ignore')
+
+    const qaTs = await Deno.readTextFile(new URL('../../src/scripts/addons/quick-add.ts', import.meta.url))
+    assertEquals(qaTs.includes("globalThis.addEventListener('keydown'"), true)
+    assertEquals(qaTs.includes('resolveQuickAddEscapeAction'), true)
+
+    // 4. Settings panel dispatches lazy widgets event on tab switch and search match
+    const panelTs = await Deno.readTextFile(new URL('../../src/scripts/addons/settings-panel.ts', import.meta.url))
+    assertEquals(panelTs.includes("document.dispatchEvent(new Event('addon-settings-widgets-open'))"), true)
+
+    // 5. Export snapshot uses manifest version 1.0.0 and attaches lumentabAddons
+    const exported = withExportableAddons(structuredClone(SYNC_DEFAULT))
+    assertEquals(exported.about.version, '1.0.0')
+    assertEquals('lumentabAddons' in exported, true)
 })

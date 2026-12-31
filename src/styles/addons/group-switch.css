@@ -251,3 +251,9 @@ html[data-wallpaper-ink='dark'] #linkblocks.addon-slot-scrollable .link-group:no
         opacity: 0.78;
     }
 }
+
+body.potato #link-mini .addon-group-capsule,
+body.potato #link-mini .add-group {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
