@@ -1,7 +1,12 @@
 import { onSettingsLoad } from '../utils/onsettingsload.ts'
 import { stringMaxSize } from '../shared/generic.ts'
-import { eventDebounce } from '../utils/debounce.ts'
+import { debounce } from '../utils/debounce.ts'
 import { tradThis } from '../utils/translations.ts'
+import { storage } from '../storage.ts'
+
+const saveCustomCss = debounce((val: string) => {
+    void storage.sync.set({ css: val })
+}, 250)
 
 export function customCss(init?: string, event?: { styling: string }): void {
     const stylelink = document.getElementById('styles') as HTMLStyleElement
@@ -10,7 +15,7 @@ export function customCss(init?: string, event?: { styling: string }): void {
         if (event?.styling !== undefined) {
             const val = stringMaxSize(event.styling, 8080)
             stylelink.textContent = val
-            eventDebounce({ css: val })
+            saveCustomCss(val)
         }
 
         return
@@ -40,8 +45,15 @@ export function customCss(init?: string, event?: { styling: string }): void {
         editor.textarea.placeholder = tradThis('Type in your custom CSS')
 
         editor.on('update', (value) => {
-            eventDebounce({ css: stringMaxSize(value, 8080) })
-            stylelink.textContent = stringMaxSize(value, 8080)
+            const val = stringMaxSize(value, 8080)
+            saveCustomCss(val)
+            stylelink.textContent = val
+        })
+
+        editor.textarea.addEventListener('blur', () => {
+            saveCustomCss.cancel()
+            const val = stringMaxSize(editor.value, 8080)
+            void storage.sync.set({ css: val })
         })
 
         editor.keyCommandMap.Tab = (e, selection, value) => {

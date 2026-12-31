@@ -535,7 +535,9 @@ function syncChrome(): void {
 
     button?.classList.toggle('is-playing', playing)
     if (master instanceof HTMLButtonElement) {
-        master.textContent = playing ? addonText('静音', 'Mute') : addonText('播放', 'Play')
+        master.textContent = playing ? addonText('暂停', 'Pause') : addonText('播放', 'Play')
+        master.setAttribute('aria-pressed', playing ? 'true' : 'false')
+        master.classList.toggle('is-playing', playing)
         master.disabled = !playing && !hasConfiguredTracks()
     }
 

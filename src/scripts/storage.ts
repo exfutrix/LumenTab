@@ -445,6 +445,10 @@ async function clearall(): Promise<void> {
 //	Helpers
 
 export async function getSyncDefaults(): Promise<Sync> {
+    if (PLATFORM !== 'online') {
+        return SYNC_DEFAULT
+    }
+
     try {
         const json = await (await fetch('config.json')).json()
         return verifyDataAsSync(json)

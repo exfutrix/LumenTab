@@ -8,6 +8,8 @@ import { IS_MOBILE } from '../../defaults.ts'
 import { getCache } from '../../shared/cache.ts'
 import { hashcode } from '../../utils/hash.ts'
 import { storage } from '../../storage.ts'
+import { showAddonToast } from '../../addons/addon-toast.ts'
+import { addonText } from '../../addons/addon-i18n.ts'
 
 import type { Background, BackgroundImage, BackgroundVideo } from '../../../types/shared.ts'
 import type { BackgroundFile, Local } from '../../../types/local.ts'
@@ -45,6 +47,8 @@ export async function addLocalBackgrounds(filelist: FileList | File[], local: Lo
             return
         }
 
+        local.backgroundFiles = local.backgroundFiles ?? {}
+
         // 1. Add empty thumbnails
 
         for (const file of filelist) {
@@ -59,7 +63,6 @@ export async function addLocalBackgrounds(filelist: FileList | File[], local: Lo
 
             newfiles.push(file)
             newids.push(hashString)
-            newfiles.push(file)
 
             thumbnail = createThumbnail(hashString)
             thumbnailsContainer?.appendChild(thumbnail)
@@ -81,7 +84,7 @@ export async function addLocalBackgrounds(filelist: FileList | File[], local: Lo
 
             // 2a. This finds a reasonable resolution for compression
 
-            const isLandscape = globalThis.screen.orientation.type === 'landscape-primary'
+            const isLandscape = (globalThis.screen?.orientation?.type ?? 'landscape-primary') === 'landscape-primary'
             const long = isLandscape ? globalThis.screen.width : globalThis.screen.height
             const short = isLandscape ? globalThis.screen.height : globalThis.screen.width
             const density = Math.min(2, globalThis.devicePixelRatio)
@@ -100,17 +103,21 @@ export async function addLocalBackgrounds(filelist: FileList | File[], local: Lo
             if (isImage) {
                 if (!isThumbnailSize) {
                     const objectUrl = URL.createObjectURL(file)
-                    const dimensions = await imageDimensions(objectUrl)
-                    const width = dimensions.width
-                    const height = dimensions.height
-                    const isHighRes = averagePixelHeight * 2 < width + height
-                    const isCompressible = !isGif && !isResonablySized && isHighRes
+                    try {
+                        const dimensions = await imageDimensions(objectUrl)
+                        const width = dimensions.width
+                        const height = dimensions.height
+                        const isHighRes = averagePixelHeight * 2 < width + height
+                        const isCompressible = !isGif && !isResonablySized && isHighRes
 
-                    if (isCompressible) {
-                        full = await compressAsBlob(objectUrl, { size: averagePixelHeight, q: 0.8 })
+                        if (isCompressible) {
+                            full = await compressAsBlob(objectUrl, { size: averagePixelHeight, q: 0.8 })
+                        }
+
+                        small = await compressAsBlob(objectUrl, { size: 360, q: 0.4 })
+                    } finally {
+                        URL.revokeObjectURL(objectUrl)
                     }
-
-                    small = await compressAsBlob(objectUrl, { size: 360, q: 0.4 })
                 }
             }
 
@@ -156,6 +163,9 @@ export async function addLocalBackgrounds(filelist: FileList | File[], local: Lo
         if (newids.length > 0) {
             const id = newids[0]
             const media = await mediaFromFiles(id, local, filesData[id])
+            const wrapper = document.getElementById('background-wrapper')
+            wrapper?.setAttribute('data-type', 'files')
+            wrapper?.classList.remove('hidden')
 
             applyBackground(media)
             unselectAll()
@@ -172,6 +182,16 @@ export async function addLocalBackgrounds(filelist: FileList | File[], local: Lo
         }
     } catch (e) {
         console.info(e)
+        const sync = await storage.sync.get('backgrounds')
+        const fallbackColor = sync.backgrounds?.color || '#185A63'
+        const wrapper = document.getElementById('background-wrapper')
+        wrapper?.setAttribute('data-type', 'color')
+        wrapper?.classList.remove('hidden')
+        document.documentElement.style.setProperty('--average-color', fallbackColor)
+        applyBackground(fallbackColor)
+        showAddonToast(
+            addonText('本地图片加载失败，已回退纯色背景', 'Failed to load local image — reverted to solid color'),
+        )
         return
     }
 }
@@ -376,14 +396,14 @@ export function initFilesSettingsOptions(local: Local): void {
 }
 
 function handleFilesSettingsOptions(local: Local): void {
-    const backgroundFiles = local.backgroundFiles
+    const backgroundFiles = local.backgroundFiles ?? {}
     const thumbnailsContainer = document.getElementById('thumbnails-container')
     const thumbs = document.querySelectorAll<HTMLElement>('.thumbnail')
     const thumbIds = Object.values(thumbs).map((el) => el.id)
-    const fileIds = Object.keys(backgroundFiles) ?? []
-    const lastUsedIds = lastUsedBackgroundFiles(local.backgroundFiles)
+    const fileIds = Object.keys(backgroundFiles)
+    const lastUsedIds = lastUsedBackgroundFiles(backgroundFiles)
     const missingThumbnails = fileIds.filter((id) => !thumbIds.includes(id))
-    const file = local.backgroundFiles[lastUsedIds[0]]
+    const file = backgroundFiles[lastUsedIds[0]]
 
     if (missingThumbnails.length > 0) {
         for (const id of missingThumbnails) {
@@ -619,7 +639,7 @@ async function handleThumbnailClick(this: HTMLButtonElement, mouseEvent: MouseEv
 // Local to Background conversions
 
 export function lastUsedBackgroundFiles(metadatas: Local['backgroundFiles']): string[] {
-    const sortedMetadata = Object.entries(metadatas).toSorted((a, b) => {
+    const sortedMetadata = Object.entries(metadatas ?? {}).toSorted((a, b) => {
         return new Date(b[1].lastUsed).getTime() - new Date(a[1].lastUsed).getTime()
     })
 
@@ -834,6 +854,7 @@ async function removeFilesFromCache(ids: string[]): Promise<true> {
  * found in CacheStorage "local-files"
  */
 async function sanitizeMetadatas(local: Local): Promise<Local> {
+    const existingFiles = local.backgroundFiles ?? {}
     const newMetadataList: Record<string, BackgroundFile> = {}
     const cache = await getCache('local-files')
     const cacheKeys = await cache.keys()
@@ -842,7 +863,7 @@ async function sanitizeMetadatas(local: Local): Promise<Local> {
         try {
             const key = new URL(request.url).pathname.split('/')[1]
             const surelyVideo = request.url.includes('.mp4') || request.url.includes('.webm')
-            let metadata = local.backgroundFiles[key]
+            let metadata = existingFiles[key]
 
             if (!metadata) {
                 metadata = {
@@ -862,7 +883,7 @@ async function sanitizeMetadatas(local: Local): Promise<Local> {
         }
     }
 
-    const oldKeys = Object.keys(local.backgroundFiles)
+    const oldKeys = Object.keys(existingFiles)
     const newKeys = Object.keys(newMetadataList)
 
     if (oldKeys.length !== newKeys.length) {

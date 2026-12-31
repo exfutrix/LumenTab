@@ -23,12 +23,16 @@ export async function weatherCacheControl(data: Weather, lastWeather?: LastWeath
     const isAnHourLater = now > last + 3600000
 
     if (navigator.onLine && isAnHourLater) {
-        const newWeather = await requestNewWeather(data, lastWeather)
+        try {
+            const newWeather = await requestNewWeather(data, lastWeather)
 
-        if (newWeather) {
-            storage.local.set({ lastWeather: newWeather })
-            displayWeather(data, newWeather)
-            return
+            if (newWeather) {
+                storage.local.set({ lastWeather: newWeather })
+                displayWeather(data, newWeather)
+                return
+            }
+        } catch {
+            // Fall back to cached weather when offline or unreachable
         }
     }
 
@@ -122,7 +126,12 @@ export async function requestNewWeather(data: Weather, lastWeather?: LastWeather
 }
 
 async function firstStartWeather(data: Weather): Promise<void> {
-    const currentWeather = await requestNewWeather(data)
+    let currentWeather: LastWeather | undefined
+    try {
+        currentWeather = await requestNewWeather(data)
+    } catch {
+        currentWeather = undefined
+    }
 
     if (currentWeather) {
         data.city = currentWeather.approximation?.city ?? tradThis('City')

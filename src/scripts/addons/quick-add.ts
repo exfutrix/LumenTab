@@ -3,6 +3,7 @@ import { isElem, isLink } from '../features/links/helpers.ts'
 import { storage } from '../storage.ts'
 import { showAddonToast } from './addon-toast.ts'
 import { addonText } from './addon-i18n.ts'
+import { markSpotlightOnboarded } from './addon-store.ts'
 import type { LinkElem } from '../../types/shared.ts'
 
 export interface ParsedLinkInput {
@@ -190,14 +191,19 @@ function normalizeUrlKey(raw: string): string {
 
 function updateStarterStates(): void {
     if (!startersEl) return
-    const queued = new Set(parseBulkLinks(textareaEl?.value ?? '').map((item) => normalizeUrlKey(item.url)))
     const saved = new Set(savedLinks.map((item) => normalizeUrlKey(item.url)))
-    for (const btn of startersEl.querySelectorAll<HTMLButtonElement>('.addon-qa-starter-pill')) {
+    const pills = startersEl.querySelectorAll<HTMLButtonElement>('.addon-qa-starter-pill')
+    pills.forEach((btn, idx) => {
+        const starter = QUICK_STARTERS[idx]
         const key = normalizeUrlKey(btn.dataset.url ?? '')
-        const added = saved.has(key) || queued.has(key)
+        const added = saved.has(key)
         btn.classList.toggle('is-added', added)
         btn.setAttribute('aria-pressed', added ? 'true' : 'false')
-    }
+        if (starter) {
+            const label = addonText(starter.title, starter.titleEn)
+            btn.textContent = added ? `✓ ${label}` : `+ ${label}`
+        }
+    })
 }
 
 function renderSavedLinks(): void {
@@ -275,7 +281,6 @@ function updatePreview(): ParsedLinkInput[] {
             ? addonText(`添加 ${parsed.length} 条`, `Add ${parsed.length}`)
             : addonText('添加链接', 'Add links')
     }
-    updateStarterStates()
     return parsed
 }
 
@@ -285,17 +290,9 @@ function syncDialogLabels(): void {
     if (groupLabelEl) groupLabelEl.textContent = addonText('目标分组', 'Target group')
     if (shortcutHintEl) shortcutHintEl.textContent = addonText('Ctrl+Enter 提交', 'Ctrl+Enter to add')
     if (importBtnEl) importBtnEl.textContent = addonText('从浏览器书签导入', 'Import bookmarks')
-    if (startersEl) {
-        const pills = startersEl.querySelectorAll<HTMLButtonElement>('.addon-qa-starter-pill')
-        pills.forEach((pill, idx) => {
-            const starter = QUICK_STARTERS[idx]
-            if (starter) {
-                pill.textContent = `+ ${addonText(starter.title, starter.titleEn)}`
-            }
-        })
-    }
     updatePreview()
     renderSavedLinks()
+    updateStarterStates()
 }
 
 async function submitQuickAdd(): Promise<void> {
@@ -305,6 +302,7 @@ async function submitQuickAdd(): Promise<void> {
     }
     const group = groupRowEl && !groupRowEl.hidden ? groupSelectEl?.value || undefined : undefined
     const payload = items.map((item) => group ? { ...item, group } : item)
+    markSpotlightOnboarded()
     closeQuickAddDialog()
     await quickLinks(undefined, { addLinks: payload })
     document.dispatchEvent(new CustomEvent('addon-group-command', { detail: { action: 'expand' } }))
@@ -324,8 +322,20 @@ function ensureDom(): void {
 
     backdropEl = document.createElement('div')
     backdropEl.id = 'addon-quick-add-backdrop'
-    backdropEl.addEventListener('pointerdown', () => {
+    backdropEl.addEventListener('pointerdown', (event) => {
+        const gear = document.getElementById('show-settings')
+        const gearRect = gear?.getBoundingClientRect()
+        const hitGear = Boolean(
+            gearRect &&
+                event.clientX >= gearRect.left &&
+                event.clientX <= gearRect.right &&
+                event.clientY >= gearRect.top &&
+                event.clientY <= gearRect.bottom,
+        )
         closeQuickAddDialog()
+        if (hitGear) {
+            document.dispatchEvent(new CustomEvent('toggle-settings'))
+        }
     })
 
     dialogEl = document.createElement('div')
@@ -361,23 +371,30 @@ function ensureDom(): void {
         const label = addonText(starter.title, starter.titleEn)
         pill.textContent = `+ ${label}`
         pill.addEventListener('click', () => {
-            if (!textareaEl) return
+            if (pill.disabled) return
             const key = normalizeUrlKey(starter.url)
-            const hasSaved = savedLinks.some((item) => normalizeUrlKey(item.url) === key)
-            const hasQueued = parseBulkLinks(textareaEl.value).some((item) => normalizeUrlKey(item.url) === key)
             const displayTitle = addonText(starter.title, starter.titleEn)
-            if (hasSaved || hasQueued) {
-                showAddonToast(
-                    hasSaved
-                        ? addonText(`已保存：${displayTitle}`, `Already saved: ${displayTitle}`)
-                        : addonText(`已在输入框中：${displayTitle}`, `Already queued: ${displayTitle}`),
-                )
+            const hasSaved = savedLinks.some((item) => normalizeUrlKey(item.url) === key)
+            if (hasSaved) {
+                showAddonToast(addonText(`已添加：${displayTitle}`, `Already added: ${displayTitle}`))
                 return
             }
-            const prefix = textareaEl.value.trimEnd()
-            textareaEl.value = prefix ? `${prefix}\n${displayTitle} ${starter.url}` : `${displayTitle} ${starter.url}`
-            updatePreview()
-            textareaEl.focus({ preventScroll: true })
+            pill.disabled = true
+            const group = groupRowEl && !groupRowEl.hidden ? groupSelectEl?.value || undefined : undefined
+            const item = group
+                ? { title: displayTitle, url: starter.url, group }
+                : { title: displayTitle, url: starter.url }
+            markSpotlightOnboarded()
+            void quickLinks(undefined, { addLinks: [item] }).then(async () => {
+                document.dispatchEvent(new CustomEvent('addon-group-command', { detail: { action: 'expand' } }))
+                const sync = await storage.sync.get()
+                savedLinks = Object.values(sync).filter((val): val is LinkElem => isLink(val) && isElem(val))
+                renderSavedLinks()
+                updateStarterStates()
+                showAddonToast(addonText(`已添加：${displayTitle}`, `Added: ${displayTitle}`))
+            }).finally(() => {
+                pill.disabled = false
+            })
         })
         startersEl.appendChild(pill)
     }

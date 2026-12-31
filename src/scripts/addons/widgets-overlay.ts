@@ -1,7 +1,7 @@
 import { isTypingTarget } from '../features/links/helpers.ts'
-import { pomodoro, startPomodoroFocus } from '../features/pomodoro.ts'
+import { pausePomodoroIfRunning, pomodoro, startPomodoroFocus } from '../features/pomodoro.ts'
 import { enableAndShowNotes } from '../features/notes.ts'
-import { recordLinkFrecency } from './addon-store.ts'
+import { markSpotlightOnboarded, readAddonConfig, recordLinkFrecency } from './addon-store.ts'
 import { addonText } from './addon-i18n.ts'
 
 export type LauncherKeyResult =
@@ -49,7 +49,6 @@ export function resolveLauncherKey(input: LauncherKeyInput): LauncherKeyResult {
         input.typing ||
         input.settingsOpen ||
         input.contextMenuOpen ||
-        input.soundscapeOpen ||
         input.searchOpen ||
         input.pomodoroOpen ||
         input.notesOpen
@@ -86,6 +85,8 @@ let spotlightMod: SpotlightModule | null = null
 let spotlightLoad: Promise<SpotlightModule> | null = null
 let pomodoroFadeTimer: ReturnType<typeof setTimeout> | undefined
 let popupWaits = 0
+let firstRunHintEl: HTMLButtonElement | null = null
+let hasAnyLinkCached = true
 
 export function shouldFocusCleanPage(search: string): boolean {
     try {
@@ -176,6 +177,35 @@ function mountDock(): void {
         backdrop.id = 'addon-search-backdrop'
         document.body.appendChild(backdrop)
     }
+
+    if (!document.getElementById('addon-first-run-hint')) {
+        const hint = document.createElement('button')
+        hint.type = 'button'
+        hint.id = 'addon-first-run-hint'
+        hint.hidden = true
+        hint.addEventListener('click', () => {
+            markSpotlightOnboarded()
+            syncFirstRunHint()
+            setSearchOpen(true)
+        })
+        document.body.appendChild(hint)
+        firstRunHintEl = hint
+        syncFirstRunHint()
+    }
+}
+
+function syncFirstRunHint(): void {
+    const el = firstRunHintEl ?? document.getElementById('addon-first-run-hint') as HTMLButtonElement | null
+    if (!el) {
+        return
+    }
+    el.textContent = addonText(
+        '直接打字搜索，或点右上角开始',
+        'Type anywhere to search · or use top-right buttons',
+    )
+    const onboarded = readAddonConfig().spotlight.onboarded === true
+    const anyLink = hasAnyLinkCached || Boolean(document.querySelector('#linkblocks .link, #linkblocks .block'))
+    el.hidden = onboarded || anyLink
 }
 
 function syncDockLabels(): void {
@@ -194,6 +224,7 @@ function syncDockLabels(): void {
         notesBtn.title = addonText('悬浮笔记', 'Floating notes')
         notesBtn.setAttribute('aria-label', addonText('笔记', 'Notes'))
     }
+    syncFirstRunHint()
 }
 
 function bindWidgetControls(): void {
@@ -201,6 +232,14 @@ function bindWidgetControls(): void {
     document.addEventListener('addon-lang-changed', () => {
         syncDockLabels()
     })
+    document.addEventListener('addon-config-changed', () => {
+        syncFirstRunHint()
+    })
+    hasAnyLinkCached = Boolean(document.querySelector('#linkblocks .link, #linkblocks .block'))
+    globalThis.setTimeout(() => {
+        hasAnyLinkCached = Boolean(document.querySelector('#linkblocks .link, #linkblocks .block'))
+        syncFirstRunHint()
+    }, 300)
 
     document.getElementById('addon-notes-toggle')?.addEventListener('click', () => {
         setNotesOpen(!notesOpen)
@@ -263,6 +302,13 @@ function bindWidgetControls(): void {
     })
 
     document.getElementById('linkblocks')?.addEventListener('click', (event) => {
+        const anchor = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[href]')
+        if (anchor?.href) {
+            recordLinkFrecency(anchor.href)
+        }
+    })
+    document.getElementById('linkblocks')?.addEventListener('auxclick', (event) => {
+        if (event.button !== 1) return
         const anchor = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[href]')
         if (anchor?.href) {
             recordLinkFrecency(anchor.href)
@@ -559,6 +605,7 @@ function onWidgetKeydown(event: KeyboardEvent): void {
         if (event.repeat) {
             // Holding the key only closes one layer
         } else if (pomodoroOpen) {
+            pausePomodoroIfRunning()
             setPomodoroOpen(false)
         } else if (searchOpen) {
             setSearchOpen(false)
@@ -597,6 +644,7 @@ function onWidgetKeydown(event: KeyboardEvent): void {
     const settingsOpen = !!settingsEl?.classList.contains('shown')
     const targetInHiddenSettings = !settingsOpen && event.target instanceof Node && !!settingsEl?.contains(event.target)
     const soundscapePanel = document.getElementById('addon-soundscape-panel')
+    const targetIsRange = event.target instanceof HTMLInputElement && event.target.type === 'range'
     const result = resolveLauncherKey({
         key: event.key,
         code: event.code,
@@ -607,7 +655,7 @@ function onWidgetKeydown(event: KeyboardEvent): void {
         repeat: event.repeat,
         isComposing: event.isComposing,
         keyCode: event.keyCode,
-        typing: targetInHiddenSettings ? false : isTypingTarget(event.target),
+        typing: targetInHiddenSettings || targetIsRange ? false : isTypingTarget(event.target),
         typingSpotlight: event.target === document.getElementById('addon-spotlight-input'),
         settingsOpen,
         contextMenuOpen: !!document.querySelector('#contextmenu[open]') ||
@@ -732,6 +780,8 @@ function setSearchOpen(open: boolean, seed = ''): void {
     document.getElementById('addon-search-toggle')?.classList.toggle('is-active', open)
 
     if (open) {
+        markSpotlightOnboarded()
+        syncFirstRunHint()
         document.dispatchEvent(new Event('addon-overlay-open'))
         setNotesOpen(false)
         if (spotlightMod) {

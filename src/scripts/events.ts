@@ -109,7 +109,7 @@ function clickUserActions(event: MouseEvent): void {
     const pathIds = path.map((el) => (el as HTMLElement).id)
 
     const on = {
-        body: (path[0] as HTMLElement).tagName === 'BODY',
+        body: (path[0] as HTMLElement | undefined)?.tagName === 'BODY',
         link: path.some((el) => el.classList.contains('link')),
         linkfolder: path.some((el) => el.className.includes('folder')),
         addgroup: path.some((el) => el.className.includes('add-group')),

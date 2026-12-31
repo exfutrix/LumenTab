@@ -38,6 +38,7 @@ export interface AddonConfig {
     oklch: OklchPaletteMeta | null
     spotlight: {
         frecency: Record<string, FrecencyEntry>
+        onboarded?: boolean
     }
 }
 
@@ -77,6 +78,7 @@ export function createDefaultAddonConfig(): AddonConfig {
         oklch: null,
         spotlight: {
             frecency: {},
+            onboarded: false,
         },
     }
 }
@@ -228,6 +230,7 @@ function sanitizeAddonConfig(raw: unknown): AddonConfig {
         oklch: sanitizeOklchMeta(raw.oklch),
         spotlight: {
             frecency: sanitizeFrecencyMap(spotlightRaw?.frecency),
+            onboarded: spotlightRaw?.onboarded === true,
         },
     }
 }
@@ -319,18 +322,47 @@ export function setOklchSnapshot(meta: OklchPaletteMeta | null, emitEvent = fals
     writeAddonConfig(config, emitEvent)
 }
 
+export function normalizeFrecencyKey(url: string): string {
+    try {
+        return new URL(url).href
+    } catch {
+        return url.trim()
+    }
+}
+
+export function getFrecencyEntry(
+    map: Record<string, FrecencyEntry>,
+    url: string,
+): FrecencyEntry | undefined {
+    const normalized = normalizeFrecencyKey(url)
+    return map[normalized] ?? map[url]
+}
+
 export function recordLinkFrecency(url: string, now = Date.now()): void {
     if (!url || (!url.startsWith('https://') && !url.startsWith('http://'))) {
         return
     }
+    const key = normalizeFrecencyKey(url)
     const config = readAddonConfig()
-    const prev = config.spotlight.frecency[url]
-    config.spotlight.frecency[url] = {
+    const prev = getFrecencyEntry(config.spotlight.frecency, key)
+    config.spotlight.frecency[key] = {
         count: (prev?.count ?? 0) + 1,
         lastUsed: Math.floor(now),
     }
+    if (key !== url && url in config.spotlight.frecency) {
+        delete config.spotlight.frecency[url]
+    }
     config.spotlight.frecency = sanitizeFrecencyMap(config.spotlight.frecency, now)
-    writeAddonConfig(config, false)
+    writeAddonConfig(config, true)
+}
+
+export function markSpotlightOnboarded(): void {
+    const config = readAddonConfig()
+    if (config.spotlight.onboarded) {
+        return
+    }
+    config.spotlight.onboarded = true
+    writeAddonConfig(config, true)
 }
 
 export function getExportableAddonConfig(): AddonConfig {
@@ -349,8 +381,15 @@ export function importAddonConfig(raw: unknown): boolean {
             : current.groupSwitch,
         soundscape: 'soundscape' in raw ? sanitizeSoundscapePrefs(raw.soundscape) : current.soundscape,
         oklch: 'oklch' in raw ? sanitizeOklchMeta(raw.oklch) : current.oklch,
-        spotlight: isRecord(raw.spotlight) && 'frecency' in raw.spotlight
-            ? { frecency: sanitizeFrecencyMap(raw.spotlight.frecency) }
+        spotlight: isRecord(raw.spotlight)
+            ? {
+                frecency: 'frecency' in raw.spotlight
+                    ? sanitizeFrecencyMap(raw.spotlight.frecency)
+                    : current.spotlight.frecency,
+                onboarded: typeof raw.spotlight.onboarded === 'boolean'
+                    ? raw.spotlight.onboarded
+                    : current.spotlight.onboarded,
+            }
             : current.spotlight,
     }
     writeAddonConfig(next, true)

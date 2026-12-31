@@ -7,6 +7,8 @@ import { apiFetch } from '../shared/api.ts'
 import { isEvery } from '../shared/assert.ts'
 import { storage } from '../storage.ts'
 import { parse } from '../utils/parse.ts'
+import { showAddonToast } from '../addons/addon-toast.ts'
+import { addonText } from '../addons/addon-i18n.ts'
 
 import type { Quote, QuoteUserInput } from '../../types/shared.ts'
 import type { Quotes, Sync } from '../../types/sync.ts'
@@ -66,7 +68,11 @@ export async function quotes(init?: QuotesInit, update?: QuotesUpdate): Promise<
         storage.sync.set({ quotes })
     }
 
-    insertToDom(quote)
+    if (list.length > 0) {
+        insertToDom(quote)
+    } else {
+        insertQuotesOfflineHint()
+    }
     toggleAuthorAlwaysOn(quotes.author)
 
     document.getElementById('quotes_container')?.classList.toggle('hidden', !quotes.on)
@@ -144,6 +150,9 @@ async function updateQuotesData(data: Sync): Promise<void> {
 
     if (list.length > 0) {
         insertToDom(list[selection])
+    } else if (!isUser) {
+        insertQuotesOfflineHint()
+        showAddonToast(addonText('暂无法加载名言，请检查网络连接', 'Unable to load quotes — check connection'))
     }
 
     document.getElementById('quotes_userlist')?.classList.toggle('shown', isUser)
@@ -270,6 +279,13 @@ function controlCacheList(list: Quote[], lang: string, type: Quotes['type'], url
 
 function toggleAuthorAlwaysOn(state: boolean): void {
     document.getElementById('author')?.classList.toggle('always-on', state)
+}
+
+function insertQuotesOfflineHint(): void {
+    const quoteDom = document.getElementById('quote')
+    if (quoteDom && !quoteDom.textContent?.trim()) {
+        quoteDom.textContent = addonText('暂无法获取名言，联网后将自动更新', 'Quotes unavailable offline')
+    }
 }
 
 function insertToDom(quote?: Quote): void {

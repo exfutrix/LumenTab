@@ -8,7 +8,14 @@ import {
     type TeleportResultItem,
     teleportToTab,
 } from './teleport.ts'
-import { computeFrecencyBoost, type FrecencyEntry, readAddonConfig, recordLinkFrecency } from './addon-store.ts'
+import {
+    computeFrecencyBoost,
+    type FrecencyEntry,
+    getFrecencyEntry,
+    markSpotlightOnboarded,
+    readAddonConfig,
+    recordLinkFrecency,
+} from './addon-store.ts'
 import { showAddonToast } from './addon-toast.ts'
 import { addonText } from './addon-i18n.ts'
 import { SOUNDSCAPE_PRESETS, type SoundscapePreset } from './soundscape-presets.ts'
@@ -78,7 +85,7 @@ export function matchSiteSearchFromLinks(
         }
         const label = link.title?.trim() || inferTitleFromUrl(link.url)
         const quickBonus = link.isQuickLink ? 10 : 0
-        const score = hit.score + quickBonus + computeFrecencyBoost(frecency[link.url])
+        const score = hit.score + quickBonus + computeFrecencyBoost(getFrecencyEntry(frecency, link.url))
         candidates.push({
             link,
             label,
@@ -570,8 +577,17 @@ function navigateUrl(url: string, newTab: boolean): void {
     if (newTab) {
         const tabsCreate = PLATFORM !== 'online' ? (EXTENSION as typeof chrome | undefined)?.tabs?.create : undefined
         if (typeof tabsCreate === 'function') {
-            void tabsCreate({ url })
-            return
+            try {
+                const res = tabsCreate({ url }) as unknown as Promise<unknown> | undefined
+                if (res && typeof res.catch === 'function') {
+                    res.catch(() => {
+                        globalThis.open(url, '_blank', 'noopener,noreferrer')
+                    })
+                }
+                return
+            } catch {
+                // Fall back to standard new-tab open if tabs.create fails
+            }
         }
         globalThis.open(url, '_blank', 'noopener,noreferrer')
     } else {
@@ -661,7 +677,8 @@ function buildLandingRows(): SpotlightRow[] {
         if (!homepageIconsVisible) {
             const topLinks = [...cachedLinks]
                 .sort((a, b) =>
-                    computeFrecencyBoost(cachedFrecency[b.url]) - computeFrecencyBoost(cachedFrecency[a.url])
+                    computeFrecencyBoost(getFrecencyEntry(cachedFrecency, b.url)) -
+                    computeFrecencyBoost(getFrecencyEntry(cachedFrecency, a.url))
                 )
                 .slice(0, 5)
             for (const link of topLinks) {
@@ -1115,7 +1132,7 @@ function buildRows(rawQuery: string): { badge: string; rows: SpotlightRow[] } {
             title: bm.title,
             subtitle: bm.subtitle,
             tag: addonText('书签', 'Bookmark'),
-            score: bm.score + computeFrecencyBoost(cachedFrecency[bm.url]),
+            score: bm.score + computeFrecencyBoost(getFrecencyEntry(cachedFrecency, bm.url)),
             action: (newTab) => {
                 recordLinkFrecency(bm.url)
                 closeSpotlight()
@@ -1127,7 +1144,7 @@ function buildRows(rawQuery: string): { badge: string; rows: SpotlightRow[] } {
     for (const link of cachedLinks) {
         const hit = matchLinkWithAliases(link, trimmed)
         if (hit.matched) {
-            const frecencyBoost = computeFrecencyBoost(cachedFrecency[link.url])
+            const frecencyBoost = computeFrecencyBoost(getFrecencyEntry(cachedFrecency, link.url))
             rows.push({
                 id: `link-${link._id}`,
                 title: link.title || link.url,
@@ -1407,6 +1424,10 @@ function ensureDom(): void {
         if (open) renderList()
     })
 
+    document.addEventListener('addon-config-changed', () => {
+        cachedFrecency = readAddonConfig().spotlight.frecency
+    })
+
     inputEl.addEventListener('input', () => {
         activeIndex = 0
         renderList()
@@ -1483,6 +1504,7 @@ export function openSpotlight(initialQuery = ''): void {
     if (!panelEl || !inputEl) return
 
     open = true
+    markSpotlightOnboarded()
     document.body.classList.add('addon-search-open')
     document.getElementById('addon-search-toggle')?.classList.add('is-active')
     panelEl.classList.add('is-open')

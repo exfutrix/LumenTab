@@ -360,6 +360,18 @@ function startCountdown(endtime: number): void {
     toggleStartPause(true)
 }
 
+export function pausePomodoroIfRunning(): void {
+    if (!pomodoroContainer?.classList.contains('started')) {
+        return
+    }
+    pauseTimer()
+    try {
+        broadcast.postMessage({ type: 'pause-pomodoro' })
+    } catch {
+        // Ignore broadcast errors in closed contexts
+    }
+}
+
 function pauseTimer(): void {
     stopTimer()
 

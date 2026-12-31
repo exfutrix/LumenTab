@@ -42,6 +42,7 @@ import type { Local } from '../types/local.ts'
 
 let settingsInitSync: Sync
 let settingsInitLocal: Local
+let settingsHydrated = false
 
 export function settingsInit(sync: Sync, local: Local): void {
     const showsettings = document.getElementById('show-settings')
@@ -69,30 +70,33 @@ export function settingsInit(sync: Sync, local: Local): void {
     openSettingsButtonsFromContextMenu.forEach((btn) => {
         btn?.addEventListener('pointerdown', settingsInitEvent)
     })
+
+    const ric = (globalThis as typeof globalThis & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+    }).requestIdleCallback
+    const warm = () => {
+        hydrateSettingsPanel(settingsInitSync, settingsInitLocal)
+    }
+    if (typeof ric === 'function') {
+        ric(warm, { timeout: 1200 })
+    } else if (!('Deno' in globalThis)) {
+        globalThis.setTimeout(warm, 400)
+    }
 }
 
-function settingsInitEvent(event: Event): void {
-    const showsettings = document.getElementById('show-settings')
-    const settings = document.getElementById('settings')
-
-    // 1. When to load settings
-
-    const settingsAreHidden = settings?.classList.contains('hidden')
-    const isLeftClick = (event as PointerEvent)?.button === 0
-    const isToggle = event.type === 'toggle-settings'
-    const canOpenSettings = settingsAreHidden && (isToggle || isLeftClick)
-
-    if (!canOpenSettings) {
+function hydrateSettingsPanel(sync: Sync, local: Local): void {
+    if (settingsHydrated) {
         return
     }
+    const settings = document.getElementById('settings')
+    const showsettings = document.getElementById('show-settings')
+    if (!settings) {
+        return
+    }
+    settingsHydrated = true
 
-    // 2. To apply now
-
-    const local = settingsInitLocal
-    const sync = settingsInitSync
-
-    settings?.removeAttribute('style')
-    settings?.classList.remove('hidden')
+    settings.removeAttribute('style')
+    settings.classList.remove('hidden')
     document.dispatchEvent(new Event('settings'))
 
     document.addEventListener(
@@ -101,6 +105,48 @@ function settingsInitEvent(event: Event): void {
             settingsToggle(e)
         }) as EventListener,
     )
+
+    document.removeEventListener('toggle-settings', settingsInitEvent)
+    showsettings?.removeEventListener('pointerdown', settingsInitEvent)
+
+    showall(sync.showall, false)
+    traduction(settings, sync.lang)
+    translatePlaceholders()
+    localiseSiteLinks()
+    initBackgroundOptions(sync, local)
+    initOptionsValues(sync, local)
+    initOptionsEvents()
+    settingsFooter()
+
+    setTimeout(() => {
+        initWorldClocksAndTimezone(sync)
+        updateSettingsJson(sync)
+        updateSettingsEvent()
+        translateAriaLabels('settings')
+        settingsDrawerBar()
+        loadCallbacks()
+
+        settings.classList.remove('init')
+    }, 50)
+}
+
+function settingsInitEvent(event: Event): void {
+    const settings = document.getElementById('settings')
+
+    // 1. When to load settings
+
+    const settingsAreHidden = !settingsHydrated || settings?.classList.contains('hidden')
+    const isLeftClick = (event as PointerEvent)?.button === 0
+    const isToggle = event.type === 'toggle-settings'
+    const canOpenSettings = settingsAreHidden && (isToggle || isLeftClick)
+
+    if (!canOpenSettings) {
+        return
+    }
+
+    // 2. Hydrate synchronously if user clicked before idle warm-up
+
+    hydrateSettingsPanel(settingsInitSync, settingsInitLocal)
 
     // if init by touch, opens settings right away
     if ((event as PointerEvent).pointerType === 'touch') {
@@ -115,37 +161,11 @@ function settingsInitEvent(event: Event): void {
         }, 0)
     }
 
-    document.removeEventListener('toggle-settings', settingsInitEvent)
-    showsettings?.removeEventListener('pointerdown', settingsInitEvent)
-
-    showall(sync.showall, false)
-    traduction(settings, sync.lang)
-    translatePlaceholders()
-    localiseSiteLinks()
-    initBackgroundOptions(sync, local)
-    initOptionsValues(sync, local)
-    initOptionsEvents()
-    settingsFooter()
-
     if (isToggle) {
-        // gives time for settings panel to init before toggling on (for toggle-settings event)
-        requestAnimationFrame(() => {
-            requestAnimationFrame(() => settingsToggle(event as CustomEvent))
-        })
+        // Flush layout once so the CSS slide-in transition plays from offscreen
+        void settings?.offsetWidth
+        requestAnimationFrame(() => settingsToggle(event as CustomEvent))
     }
-
-    // 3. Can be deferred
-
-    setTimeout(() => {
-        initWorldClocksAndTimezone(sync)
-        updateSettingsJson(sync)
-        updateSettingsEvent()
-        translateAriaLabels('settings')
-        settingsDrawerBar()
-        loadCallbacks()
-
-        settings?.classList.remove('init')
-    }, 500)
 }
 
 function settingsToggle(event?: CustomEvent): void {
@@ -1419,9 +1439,10 @@ async function saveImportFile(): Promise<void> {
     const blob = new Blob([bytes], { type: 'application/json;charset=utf-8' })
     const href = URL.createObjectURL(blob)
 
+    const appVersion = EXTENSION?.runtime?.getManifest?.().version ?? '1.0.0'
     a.setAttribute('href', href)
     a.setAttribute('tabindex', '-1')
-    a.setAttribute('download', `lumentab-${data?.about?.version} ${yyyymmdd} ${hhmmss}.json`)
+    a.setAttribute('download', `lumentab-${appVersion} ${yyyymmdd} ${hhmmss}.json`)
     a.click()
 }
 

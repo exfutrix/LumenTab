@@ -15,7 +15,7 @@ async function loadOnCanvas(url: string, options: CompressOptions): Promise<HTML
         throw new Error('Cannot get canvas context')
     }
 
-    await new Promise((resolve) => {
+    await new Promise((resolve, reject) => {
         img.onload = () => {
             const { size, square, raw } = options
 
@@ -63,6 +63,10 @@ async function loadOnCanvas(url: string, options: CompressOptions): Promise<HTML
             img.remove()
             resolve(true)
         }
+        img.onerror = () => {
+            img.remove()
+            reject(new Error('Image decode failed'))
+        }
 
         img.src = url
     })
@@ -75,12 +79,16 @@ export async function imageDimensions(src: string): Promise<{ width: number; hei
     let width = 4000
     let height = 3000
 
-    await new Promise((resolve) => {
+    await new Promise((resolve, reject) => {
         img.addEventListener('load', () => {
             width = img.width
             height = img.height
             img.remove()
             resolve(true)
+        })
+        img.addEventListener('error', () => {
+            img.remove()
+            reject(new Error('Image decode failed'))
         })
 
         img.src = src
@@ -92,18 +100,26 @@ export async function imageDimensions(src: string): Promise<{ width: number; hei
 export async function compressAsBlob(elem: Blob | string, options: CompressOptions): Promise<Blob> {
     const type = options.type ?? 'jpeg'
     const q = options.q ?? 0.9
+    let objectUrl: string | undefined
 
     if (typeof elem === 'object') {
-        elem = URL.createObjectURL(elem)
+        objectUrl = URL.createObjectURL(elem)
+        elem = objectUrl
     }
 
-    const canvas = await loadOnCanvas(elem, options)
-    const ctx = canvas.getContext('2d')
-    const newBlob = await new Promise((resolve) => {
-        ctx?.canvas.toBlob(resolve, `image/${type}`, q)
-    })
+    try {
+        const canvas = await loadOnCanvas(elem, options)
+        const ctx = canvas.getContext('2d')
+        const newBlob = await new Promise((resolve) => {
+            ctx?.canvas.toBlob(resolve, `image/${type}`, q)
+        })
 
-    return newBlob as Blob
+        return newBlob as Blob
+    } finally {
+        if (objectUrl) {
+            URL.revokeObjectURL(objectUrl)
+        }
+    }
 }
 
 export async function compressAsDataUri(elem: Blob | string, options: CompressOptions): Promise<string> {

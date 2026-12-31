@@ -2,6 +2,8 @@ import { applyBackground, removeBackgrounds } from './index.ts'
 import { stringMaxSize } from '../../shared/generic.ts'
 import { needsChange } from '../../shared/time.ts'
 import { storage } from '../../storage.ts'
+import { showAddonToast } from '../../addons/addon-toast.ts'
+import { addonText } from '../../addons/addon-i18n.ts'
 
 import type { BackgroundUrl, BackgroundUrlState, Local } from '../../../types/local.ts'
 import type { Background, BackgroundImage } from '../../../types/shared.ts'
@@ -52,7 +54,7 @@ export function urlsCacheControl(backgrounds: Backgrounds, local: Local, needNew
 
 export function lastUsedValidUrls(metadatas: Local['backgroundUrls']): string[] {
     const getTime = (item: BackgroundUrl) => new Date(item.lastUsed).getTime()
-    const entries = Object.entries(metadatas)
+    const entries = Object.entries(metadatas ?? {})
 
     const sortedUrls = entries.toSorted((a, b) => getTime(b[1]) - getTime(a[1]))
     const validOnly = sortedUrls.filter(([_, metadata]) => metadata.state === 'OK')
@@ -87,7 +89,7 @@ function urlAsBackgroundMedia(url: string, metadata: BackgroundUrl): Background 
 }
 
 export function getUrlsAsCollection(local: Local): [string[], BackgroundImage[]] {
-    const entries = Object.entries(local.backgroundUrls)
+    const entries = Object.entries(local.backgroundUrls ?? {})
     const working = entries.filter((entry) => entry[1].state === 'OK')
     const sorted = working.toSorted((a, b) => new Date(a[1].lastUsed).getTime() - new Date(b[1].lastUsed).getTime())
     const urls = sorted.map(([key]) => key)
@@ -139,7 +141,7 @@ export async function initUrlsEditor(backgrounds: Backgrounds, local: Local): Pr
         return tabCommand?.(e, selection, value)
     }
 
-    for (const [url, { state }] of Object.entries(local.backgroundUrls)) {
+    for (const [url, { state }] of Object.entries(local.backgroundUrls ?? {})) {
         highlightUrlsEditorLine(url, state)
     }
 }
@@ -175,7 +177,7 @@ export function applyUrls(backgrounds: Backgrounds): void {
     storage.sync.set({ backgrounds })
 
     toggleUrlsButton('osef', 'osef')
-    checkUrlInfos(backgroundUrls)
+    void checkUrlInfos(backgroundUrls, backgrounds)
 }
 
 export function parseUrlList(urls: string): string[] {
@@ -199,8 +201,27 @@ export function buildBackgroundUrls(urls: string[], initialState: BackgroundUrlS
     return backgroundUrls
 }
 
-async function checkUrlInfos(backgroundUrls: Local['backgroundUrls']): Promise<void> {
-    const entries = Object.entries(backgroundUrls)
+function probeImageLoad(url: string, timeoutMs = 6000): Promise<boolean> {
+    return new Promise((resolve) => {
+        const img = new Image()
+        let done = false
+        const finish = (ok: boolean): void => {
+            if (done) return
+            done = true
+            clearTimeout(timer)
+            img.onload = null
+            img.onerror = null
+            resolve(ok)
+        }
+        const timer = setTimeout(() => finish(false), timeoutMs)
+        img.onload = () => finish(true)
+        img.onerror = () => finish(false)
+        img.src = url
+    })
+}
+
+async function checkUrlInfos(backgroundUrls: Local['backgroundUrls'], backgrounds: Backgrounds): Promise<void> {
+    const entries = Object.entries(backgroundUrls ?? {})
 
     for (const [url] of entries) {
         highlightUrlsEditorLine(url, 'LOADING')
@@ -216,6 +237,25 @@ async function checkUrlInfos(backgroundUrls: Local['backgroundUrls']): Promise<v
 
         highlightUrlsEditorLine(url, item.state)
         storage.local.set({ backgroundUrls: backgroundUrls })
+    }
+
+    const validUrls = lastUsedValidUrls(backgroundUrls)
+    if (validUrls.length > 0) {
+        const local = await storage.local.get()
+        const wrapper = document.getElementById('background-wrapper')
+        wrapper?.setAttribute('data-type', 'urls')
+        wrapper?.classList.remove('hidden')
+        urlsCacheControl(backgrounds, { ...local, backgroundUrls }, true)
+        return
+    }
+
+    if (entries.length > 0) {
+        showAddonToast(
+            addonText(
+                '无法加载自定义壁纸链接，请检查地址或网络',
+                'Could not load custom wallpaper URL — check address or network',
+            ),
+        )
     }
 }
 
@@ -242,21 +282,28 @@ async function getUrlInfos(item: string): Promise<UrlInfos> {
         return infos
     }
 
-    // 2a. Try to load content as is
+    // 2a. Try to load content directly with fetch (reads content-type & video metadata)
 
+    let directOk = false
     try {
         resp = await fetch(url)
         type = resp.headers.get('content-type') ?? ''
 
         if (isMedia()) {
             infos.state = 'OK'
+            directOk = true
         } else {
             infos.state = 'NOT_MEDIA'
             return infos
         }
     } catch (_) {
-        // 2b. Load content using Bonjourr proxy (removes CORS)
+        // 2b. Try direct browser <img> load first so non-CORS image URLs work without external proxy
+        if (infos.format === 'image' && await probeImageLoad(item)) {
+            infos.state = 'OK'
+            return infos
+        }
 
+        // 2c. Fall back to proxy only if direct probe failed
         try {
             infos.needsProxy = true
             resp = await fetch(`https://services.bonjourr.fr/backgrounds/proxy/${url}`)
@@ -264,6 +311,7 @@ async function getUrlInfos(item: string): Promise<UrlInfos> {
 
             if (isMedia()) {
                 infos.state = 'OK'
+                directOk = true
             } else {
                 infos.state = 'NOT_MEDIA'
                 return infos
@@ -272,6 +320,11 @@ async function getUrlInfos(item: string): Promise<UrlInfos> {
             infos.state = 'CANT_REACH'
             return infos
         }
+    }
+
+    if (!directOk) {
+        infos.state = 'CANT_REACH'
+        return infos
     }
 
     // 3. Find correct media format

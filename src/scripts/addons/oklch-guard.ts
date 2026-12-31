@@ -274,6 +274,7 @@ export function applyOklchVisualTokens(meta: OklchPaletteMeta | null, persist = 
         root.style.removeProperty('--addon-accent-adaptive')
         delete root.dataset.wallpaperTone
         delete root.dataset.wallpaperGuard
+        delete root.dataset.wallpaperInk
         if (persist) {
             setOklchSnapshot(null)
         }
@@ -283,17 +284,24 @@ export function applyOklchVisualTokens(meta: OklchPaletteMeta | null, persist = 
     const chroma = clamp(meta.chroma, 0.04, 0.11)
     const hue = ((meta.hue % 360) + 360) % 360
     const scrim = clamp(meta.scrimAlpha, 0, 0.26)
+    const useDarkInk = meta.avgLuma >= 0.76 && meta.clockZoneLuma >= 0.76
 
     root.style.setProperty('--addon-wp-hue', hue.toFixed(1))
     root.style.setProperty('--addon-wp-chroma', chroma.toFixed(3))
-    root.style.setProperty('--addon-scrim-alpha', scrim > 0 ? scrim.toFixed(3) : '0')
+    root.style.setProperty('--addon-scrim-alpha', !useDarkInk && scrim > 0 ? scrim.toFixed(3) : '0')
     root.style.setProperty('--addon-accent-adaptive', `oklch(0.740 ${chroma.toFixed(3)} ${hue.toFixed(1)})`)
     root.dataset.wallpaperTone = meta.polarity
 
-    if (meta.clockZoneLuma > 0.68 || scrim >= 0.18) {
-        root.dataset.wallpaperGuard = 'on'
-    } else {
+    if (useDarkInk) {
+        root.dataset.wallpaperInk = 'dark'
         delete root.dataset.wallpaperGuard
+    } else {
+        delete root.dataset.wallpaperInk
+        if (meta.clockZoneLuma > 0.68 || scrim >= 0.18) {
+            root.dataset.wallpaperGuard = 'on'
+        } else {
+            delete root.dataset.wallpaperGuard
+        }
     }
 
     if (persist) {

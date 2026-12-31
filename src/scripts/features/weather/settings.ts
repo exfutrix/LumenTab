@@ -6,6 +6,8 @@ import { networkForm } from '../../shared/form.ts'
 import { debounce } from '../../utils/debounce.ts'
 import { tradThis } from '../../utils/translations.ts'
 import { storage } from '../../storage.ts'
+import { showAddonToast } from '../../addons/addon-toast.ts'
+import { addonText } from '../../addons/addon-i18n.ts'
 
 import type { MeteoGeo, WeatherUpdate } from './index.ts'
 import type { LastWeather } from '../../../types/local.ts'
@@ -28,8 +30,13 @@ export async function weatherUpdate(update: WeatherUpdate): Promise<void> {
     if (isUnits(update.units)) {
         unitForm.load()
         weather.unit = update.units
-        lastWeather = (await requestNewWeather(weather, lastWeather)) ?? lastWeather
-        unitForm.accept()
+        try {
+            lastWeather = (await requestNewWeather(weather, lastWeather)) ?? lastWeather
+            unitForm.accept()
+        } catch {
+            unitForm.warn(tradThis('Cannot reach weather service'))
+            showAddonToast(addonText('暂无法获取天气，请检查网络连接', 'Unable to fetch weather — check connection'))
+        }
     }
 
     if (update.show_unit !== undefined) {
@@ -85,6 +92,13 @@ export async function weatherUpdate(update: WeatherUpdate): Promise<void> {
     }
 }
 
+function renderWeatherOfflineHint(): void {
+    const current = document.getElementById('current')
+    if (current && !current.textContent?.trim()) {
+        current.textContent = addonText('天气暂不可用', 'Weather unavailable')
+    }
+}
+
 async function updateManualLocation(weather: Weather, lastWeather?: LastWeather): Promise<void> {
     const iCity = document.getElementById('i_city') as HTMLInputElement
     let city = iCity.value
@@ -93,6 +107,8 @@ async function updateManualLocation(weather: Weather, lastWeather?: LastWeather)
 
     if (!navigator.onLine) {
         locationForm.warn(tradThis('No internet connection'))
+        renderWeatherOfflineHint()
+        showAddonToast(addonText('暂无法获取天气，请检查网络连接', 'Unable to fetch weather — check connection'))
         return
     }
 
@@ -110,11 +126,15 @@ async function updateManualLocation(weather: Weather, lastWeather?: LastWeather)
         newWeather = await requestNewWeather(currentWeather, lastWeather)
     } catch (error) {
         locationForm.warn(tradThis(error as string))
+        renderWeatherOfflineHint()
+        showAddonToast(addonText('暂无法获取天气，请检查网络连接', 'Unable to fetch weather — check connection'))
         return
     }
 
     if (!newWeather) {
         locationForm.warn(tradThis('Cannot reach weather service'))
+        renderWeatherOfflineHint()
+        showAddonToast(addonText('暂无法获取天气，请检查网络连接', 'Unable to fetch weather — check connection'))
         return
     }
 

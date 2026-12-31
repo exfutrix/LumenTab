@@ -27,6 +27,51 @@ html[data-wallpaper-guard='on'] #background-wrapper::before {
     opacity: 1;
 }
 
+/* Very bright / pure-white wallpapers: switch homepage foreground to crisp dark ink */
+html[data-wallpaper-ink='dark'] #background-wrapper::before {
+    opacity: 0;
+}
+
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #interface,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #time,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #main,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #greetings,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #weather,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #quotes_container,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #linkblocks .link span,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #linkblocks .link-title,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #credit-container,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #credit-container a {
+    color: #1a1d24;
+    text-shadow: 0 1px 10px rgb(255 255 255 / 0.55);
+}
+
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #show-settings,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #addon-widget-dock button,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #link-mini .addon-group-pill,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #addon-first-run-hint {
+    color: #1a1d24;
+    background: rgb(15 23 42 / 0.08);
+    border-color: rgb(15 23 42 / 0.16);
+    text-shadow: none;
+}
+
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #show-settings svg,
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #addon-widget-dock button svg {
+    color: #1a1d24;
+    filter: none;
+}
+
+html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #link-mini .addon-group-capsule {
+    background: rgb(15 23 42 / 0.12);
+    border-color: rgb(15 23 42 / 0.22);
+}
+
+html[data-wallpaper-ink='dark'] body.addon-pomodoro-shown #background-wrapper::after {
+    background: rgb(10 12 18 / 0.72);
+    opacity: 1;
+}
+
 /* Subtle OKLCH micro-tint on sliding capsules and frosted glass rims */
 #link-mini .addon-group-capsule,
 body.addon-pomodoro-shown .addon-pmdr-capsule,

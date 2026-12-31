@@ -12,6 +12,8 @@ import type { Searchbar } from '../../types/sync.ts'
 import { networkForm } from '../shared/form.ts'
 import { setInput, toggleSettingsDropdown } from '../settings.ts'
 import { handleSearchBarActions, initSearchBarActionsEvents } from './contextmenu.ts'
+import { showAddonToast } from '../addons/addon-toast.ts'
+import { addonText } from '../addons/addon-i18n.ts'
 
 type SearchbarUpdate = {
     engine?: string
@@ -168,18 +170,23 @@ async function updateSearchbar({
 
         const formdata = new FormData(form)
         const value = formdata.get('sbrequest')?.toString() ?? ''
+        const inputEl = document.getElementById('i_sbrequest') as HTMLInputElement | null
         const noQueryPlaceholder = !value.includes('%s') && value.length > 0
         const badCustomDomain = !value.match(domainPattern)
 
-        if (badCustomDomain) {
-            customEngineForm.warn(tradThis('URL seems wrong'))
-            return
-        }
-        if (noQueryPlaceholder) {
-            customEngineForm.warn(tradThis('No %s present in URL'))
+        if (badCustomDomain || noQueryPlaceholder) {
+            inputEl?.setAttribute('aria-invalid', 'true')
+            customEngineForm.warn(tradThis(badCustomDomain ? 'URL seems wrong' : 'No %s present in URL'))
+            showAddonToast(
+                addonText(
+                    '搜索引擎模板无效，需包含 %s 且不含空格（例如 https://example.com/?q=%s）',
+                    'Invalid search template: must be a valid URL containing %s',
+                ),
+            )
             return
         }
 
+        inputEl?.removeAttribute('aria-invalid')
         searchbar.request = stringMaxSize(value, 512)
         setRequest(searchbar.request)
         customEngineForm.accept()

@@ -83,8 +83,10 @@ export function toggleWidgetInSettings(states: [Widgets, boolean][]): void {
     }
 
     for (const [widget, on] of states) {
-        const input = document.getElementById(inputids[widget]) as HTMLInputElement
-        input.checked = on
+        const input = document.getElementById(inputids[widget]) as HTMLInputElement | null
+        if (input) {
+            input.checked = on
+        }
 
         toggleSettingsDropdown(`${widget}_options`, on)
     }

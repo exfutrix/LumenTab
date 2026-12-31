@@ -402,9 +402,12 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
     }
 
     if (isPreloading) {
-        applyBackground(list[0])
-        preloadBackground(list[1])
-        return
+        if (list.length > 0) {
+            applyBackground(list[0])
+            preloadBackground(list[1])
+            return
+        }
+        localStorage.removeItem('backgroundPreloading')
     }
 
     if (!needNew && isPaused) {
@@ -572,7 +575,7 @@ function getCollectionNameFromMedia(media: Background, local: Local): string {
 
     // Flatten collections to a "url => coll" map
 
-    for (const [coll, medias] of Object.entries(local.backgroundCollections)) {
+    for (const [coll, medias] of Object.entries(local.backgroundCollections ?? {})) {
         for (const media of medias) {
             collMap.set(media.urls.full, coll)
         }
@@ -595,7 +598,7 @@ function getCollection(backgrounds: Backgrounds, local: Local): CollectionGetRet
     // Check collection storage
 
     const collectionName = findCollectionName(backgrounds, local)
-    const collection = local.backgroundCollections[collectionName] ?? []
+    const collection = local.backgroundCollections?.[collectionName] ?? []
 
     // Check collection format
 
@@ -771,7 +774,7 @@ function preloadNextDaylightPeriod(backgrounds: Backgrounds, local: Local): void
     const periods = ['night', 'noon', 'day', 'evening']
     const current = daylightPeriod(userDate().getTime())
     const next = periods[(periods.indexOf(current) + 1) % periods.length]
-    const list = local.backgroundCollections[`${collectionName}-${next}`] ?? []
+    const list = local.backgroundCollections?.[`${collectionName}-${next}`] ?? []
 
     for (const media of list.slice(0, 2)) {
         if (media.format === 'image') {
@@ -824,9 +827,25 @@ function preloadBackground(media: Background | undefined, res?: BackgroundSize):
 }
 
 export function removeBackgrounds(): void {
-    const mediaWrapper = document.getElementById('background-media') as HTMLDivElement
-    setTimeout(() => document.querySelector('#background-media div')?.classList.add('hiding'))
-    setTimeout(() => mediaWrapper.firstChild?.remove(), 2000)
+    const mediaWrapper = document.getElementById('background-media') as HTMLDivElement | null
+    if (!mediaWrapper) {
+        return
+    }
+    // Snapshot only the existing nodes so a newly uploaded/applied background is never deleted
+    const existing = Array.from(mediaWrapper.children)
+    if (existing.length === 0) {
+        return
+    }
+    setTimeout(() => {
+        for (const node of existing) {
+            node.classList.add('hiding')
+        }
+    })
+    setTimeout(() => {
+        for (const node of existing) {
+            node.remove()
+        }
+    }, 2000)
 }
 
 function applyFilters({ blur, bright, fadein }: Partial<Backgrounds>): void {

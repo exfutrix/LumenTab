@@ -617,6 +617,10 @@ function linkSubmission(args: SubmitLink | SubmitFolder, data: Sync): Sync {
         initblocks(newsync, local)
     })
 
+    if (newlinks.length > 0 && typeof document !== 'undefined') {
+        document.dispatchEvent(new CustomEvent('addon-group-command', { detail: { action: 'expand' } }))
+    }
+
     return newsync
 }
 

@@ -34,10 +34,13 @@ import {
 import {
     ADDON_CONFIG_KEY,
     computeFrecencyBoost,
+    getFrecencyEntry,
     importAddonConfig,
     LEGACY_GROUP_COLLAPSE_KEY,
     LEGACY_OKLCH_KEY,
     LEGACY_SOUNDSCAPE_KEY,
+    markSpotlightOnboarded,
+    normalizeFrecencyKey,
     readAddonConfig,
     recordLinkFrecency,
     resetAddonConfig,
@@ -412,7 +415,11 @@ Deno.test('Type-anywhere launcher opens Spotlight on printable keys and respects
     assertEquals(resolveLauncherKey({ ...base, key: 'b', code: 'KeyB', repeat: true }), null)
     assertEquals(resolveLauncherKey({ ...base, key: 'b', code: 'KeyB', typing: true }), null)
     assertEquals(resolveLauncherKey({ ...base, key: 'b', code: 'KeyB', settingsOpen: true }), null)
-    assertEquals(resolveLauncherKey({ ...base, key: 'b', code: 'KeyB', soundscapeOpen: true }), null)
+    // Soundscape panel allows blind-typing to jump straight into Spotlight
+    assertEquals(resolveLauncherKey({ ...base, key: 'b', code: 'KeyB', soundscapeOpen: true }), {
+        action: 'open',
+        seed: 'b',
+    })
     assertEquals(resolveLauncherKey({ ...base, key: 'b', code: 'KeyB', searchOpen: true }), null)
     assertEquals(resolveLauncherKey({ ...base, key: 'b', code: 'KeyB', pomodoroOpen: true }), null)
     assertEquals(resolveLauncherKey({ ...base, key: 'b', code: 'KeyB', notesOpen: true }), null)
@@ -638,12 +645,13 @@ Deno.test('Offline wallpaper fallback and CORS-safe OKLCH probe handle tainted U
         assertEquals(document.documentElement.dataset.wallpaperGuard, undefined)
         assertEquals(document.documentElement.style.getPropertyValue('--addon-scrim-alpha'), '')
 
-        // Case B: probe onload with CORS pixels applies OKLCH tokens
+        // Case B: probe onload with very bright CORS pixels applies dark-ink tokens
         analyzeBackgroundEvent({ img: taintedImg })
         assertEquals(probes.length, 2)
         probes[1].onload?.()
         assertEquals(document.documentElement.dataset.wallpaperTone, 'light')
-        assertEquals(document.documentElement.dataset.wallpaperGuard, 'on')
+        assertEquals(document.documentElement.dataset.wallpaperInk, 'dark')
+        assertEquals(document.documentElement.dataset.wallpaperGuard, undefined)
 
         // Case C: stale probe superseded by clear event is ignored
         analyzeBackgroundEvent({ img: taintedImg })
@@ -652,6 +660,7 @@ Deno.test('Offline wallpaper fallback and CORS-safe OKLCH probe handle tainted U
         probes[2].onload?.()
         assertEquals(document.documentElement.dataset.wallpaperTone, undefined)
         assertEquals(document.documentElement.dataset.wallpaperGuard, undefined)
+        assertEquals(document.documentElement.dataset.wallpaperInk, undefined)
     } finally {
         globalThis.Image = origImage
         HTMLCanvasElement.prototype.getContext = origGetContext
@@ -761,4 +770,50 @@ Deno.test('Links group guard prevents empty rename corruption and self-heals orp
     assertEquals((broken['linksorphan3'] as LinkElem).parent, 'default')
     assertEquals((broken['linkscustom1'] as LinkElem).parent, 'work')
     assertEquals(repairLinkGroupParents(broken), false)
+})
+
+Deno.test('Ordinary-user audit fixes: dark ink on bright surfaces, frecency normalization, onboarding flag', () => {
+    const root = document.documentElement
+
+    // Pure white sets dark ink and suppresses grey radial scrim
+    analyzeBackgroundEvent({ color: '#ffffff' })
+    assertEquals(root.dataset.wallpaperInk, 'dark')
+    assertEquals(root.dataset.wallpaperGuard, undefined)
+    assertEquals(root.style.getPropertyValue('--addon-scrim-alpha'), '0')
+
+    // Mid-bright surface keeps scrim guard without dark ink
+    analyzeBackgroundEvent({ color: '#b8b8b8' })
+    assertEquals(root.dataset.wallpaperInk, undefined)
+    assertEquals(root.dataset.wallpaperGuard, 'on')
+
+    // Dark surface clears both
+    analyzeBackgroundEvent({ color: '#101820' })
+    assertEquals(root.dataset.wallpaperInk, undefined)
+    assertEquals(root.dataset.wallpaperGuard, undefined)
+
+    // Frecency normalizes trailing slashes and emits addon-config-changed
+    resetAddonConfig()
+    let configChangedCount = 0
+    const onChanged = () => {
+        configChangedCount++
+    }
+    document.addEventListener('addon-config-changed', onChanged)
+    try {
+        assertEquals(normalizeFrecencyKey('https://github.com'), 'https://github.com/')
+        recordLinkFrecency('https://github.com', 1000)
+        recordLinkFrecency('https://github.com/', 2000)
+        const cfg = readAddonConfig()
+        const entry = getFrecencyEntry(cfg.spotlight.frecency, 'https://github.com')
+        assertEquals(entry?.count, 2)
+        assertEquals(entry?.lastUsed, 2000)
+        assertEquals(configChangedCount, 2)
+
+        assertEquals(cfg.spotlight.onboarded, false)
+        markSpotlightOnboarded()
+        assertEquals(readAddonConfig().spotlight.onboarded, true)
+        assertEquals(configChangedCount, 3)
+    } finally {
+        document.removeEventListener('addon-config-changed', onChanged)
+        resetAddonConfig()
+    }
 })

@@ -28,17 +28,24 @@ function applySnapshotForBrightness(meta: OklchPaletteMeta, brightness: number):
     const polarity: 'light' | 'dark' = avgLuma >= 0.58 ? 'light' : 'dark'
     const accentColor = `oklch(0.740 ${chroma.toFixed(3)} ${hue.toFixed(1)})`
 
+    const useDarkInk = avgLuma >= 0.76 && clockZoneLuma >= 0.76
     const root = document.documentElement
     root.style.setProperty('--addon-wp-hue', hue.toFixed(1))
     root.style.setProperty('--addon-wp-chroma', chroma.toFixed(3))
-    root.style.setProperty('--addon-scrim-alpha', scrimAlpha > 0 ? scrimAlpha.toFixed(3) : '0')
+    root.style.setProperty('--addon-scrim-alpha', !useDarkInk && scrimAlpha > 0 ? scrimAlpha.toFixed(3) : '0')
     root.style.setProperty('--addon-accent-adaptive', accentColor)
     root.dataset.wallpaperTone = polarity
 
-    if (clockZoneLuma > 0.68 || scrimAlpha >= 0.18) {
-        root.dataset.wallpaperGuard = 'on'
-    } else {
+    if (useDarkInk) {
+        root.dataset.wallpaperInk = 'dark'
         delete root.dataset.wallpaperGuard
+    } else {
+        delete root.dataset.wallpaperInk
+        if (clockZoneLuma > 0.68 || scrimAlpha >= 0.18) {
+            root.dataset.wallpaperGuard = 'on'
+        } else {
+            delete root.dataset.wallpaperGuard
+        }
     }
 
     return {

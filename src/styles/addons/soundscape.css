@@ -101,6 +101,12 @@ body.addon-rain-window #background-color {
     background: var(--pill-bg-hover);
 }
 
+.addon-soundscape-actions button.is-playing {
+    background: var(--pill-active-bg);
+    border-color: var(--pill-active-border);
+    box-shadow: var(--pill-active-shadow);
+}
+
 .addon-soundscape-actions button:disabled {
     opacity: 0.45;
     cursor: default;
