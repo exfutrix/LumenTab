@@ -179,7 +179,7 @@ export function addGroup(groups: { title: string; sync?: boolean }[], data: Sync
     return data
 }
 
-export function deleteGroup(group: string, data: Sync): Sync {
+export async function deleteGroup(group: string, data: Sync): Promise<Sync> {
     const { groups, pinned, synced, selected } = data.linkgroups
 
     const isBroken = groups.indexOf(group) === -1
@@ -208,7 +208,7 @@ export function deleteGroup(group: string, data: Sync): Sync {
         data.linkgroups.pinned = []
     }
 
-    storage.sync.clear()
+    await storage.sync.clear()
     initblocks(data)
     initGroups(data)
     return data

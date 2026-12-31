@@ -795,6 +795,7 @@ function buildCommandRows(rawQuery: string): SpotlightRow[] {
                     action: () => {
                         closeSpotlight()
                         void quickLinks(undefined, { addLinks: [parsed] })
+                        document.dispatchEvent(new CustomEvent('addon-group-command', { detail: { action: 'expand' } }))
                         showAddonToast(`已添加：${parsed.title}`)
                     },
                 })
@@ -1116,6 +1117,7 @@ function buildRows(rawQuery: string): { badge: string; rows: SpotlightRow[] } {
             action: () => {
                 closeSpotlight()
                 void quickLinks(undefined, { addLinks: [{ title: inferredTitle, url: directUrl }] })
+                document.dispatchEvent(new CustomEvent('addon-group-command', { detail: { action: 'expand' } }))
                 showAddonToast(`已添加：${inferredTitle}`)
             },
         })

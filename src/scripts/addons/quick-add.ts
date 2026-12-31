@@ -234,11 +234,15 @@ function renderSavedLinks(): void {
         delBtn.setAttribute('aria-label', `删除 ${displayName}`)
         delBtn.title = '删除'
         delBtn.addEventListener('click', () => {
+            if (delBtn.disabled) return
+            delBtn.disabled = true
             void quickLinks(undefined, { deleteLinks: [link._id] }).then(() => {
                 savedLinks = savedLinks.filter((item) => item._id !== link._id)
                 renderSavedLinks()
                 updateStarterStates()
                 showAddonToast(`已删除：${displayName}`)
+            }).finally(() => {
+                delBtn.disabled = false
             })
         })
 
@@ -271,6 +275,7 @@ async function submitQuickAdd(): Promise<void> {
     const payload = items.map((item) => group ? { ...item, group } : item)
     closeQuickAddDialog()
     await quickLinks(undefined, { addLinks: payload })
+    document.dispatchEvent(new CustomEvent('addon-group-command', { detail: { action: 'expand' } }))
     const sync = await storage.sync.get('quicklinks')
     showAddonToast(
         sync.quicklinks

@@ -1,6 +1,7 @@
 import { initblocks } from '../features/links/index.ts'
 import { storage } from '../storage.ts'
 import { readAddonConfig, setGroupCollapsedPref } from './addon-store.ts'
+import { showAddonToast } from './addon-toast.ts'
 
 import type { Sync } from '../../types/sync.ts'
 
@@ -102,12 +103,37 @@ function watchLinks(blocks: HTMLDivElement): void {
             return
         }
 
+        if (domlinkmini) {
+            ensureCapsule(domlinkmini)
+        }
         queueMeasure()
         moveCapsule(true)
     })
 
     observer.observe(blocks, { childList: true, subtree: true })
     observer.observe(domlinkmini as HTMLDivElement, { childList: true, subtree: true })
+
+    let prevWithGroups = blocks.classList.contains('with-groups')
+    let prevHidden = blocks.classList.contains('hidden')
+    const classObserver = new MutationObserver(() => {
+        const withGroups = blocks.classList.contains('with-groups')
+        const hidden = blocks.classList.contains('hidden')
+        if (withGroups === prevWithGroups && hidden === prevHidden) {
+            return
+        }
+        prevWithGroups = withGroups
+        prevHidden = hidden
+        if (!ready) {
+            return
+        }
+        if (domlinkmini) {
+            ensureCapsule(domlinkmini)
+        }
+        applyCollapsedState()
+        refreshSlotHeight(withGroups && !hidden)
+        moveCapsule(false)
+    })
+    classObserver.observe(blocks, { attributes: true, attributeFilter: ['class'] })
 
     globalThis.addEventListener('resize', () => {
         if (!ready) {
@@ -152,8 +178,17 @@ function waitForLinks(): Promise<void> {
 }
 
 function onGroupCommand(event: Event): void {
-    const detail = (event as CustomEvent<{ action?: 'toggle-collapse' | 'select'; name?: string }>).detail
+    const detail = (event as CustomEvent<{ action?: 'toggle-collapse' | 'expand' | 'select'; name?: string }>).detail
     if (!detail?.action) {
+        return
+    }
+    if (detail.action === 'expand') {
+        if (collapsed) {
+            setCollapsed(false)
+            applyCollapsedState()
+            playEnterAnimation()
+            refreshSlotHeight()
+        }
         return
     }
     if (detail.action === 'toggle-collapse') {
@@ -259,6 +294,16 @@ function toggleCollapsed(): void {
         return
     }
 
+    const hasLinks = !!domlinkblocks.querySelector('.link-group:not(.pinned) .link')
+    if (!hasLinks) {
+        if (collapsed) {
+            setCollapsed(false)
+            applyCollapsedState()
+        }
+        showAddonToast('当前分组暂无链接，点右上角搜索或按 Ctrl+K 可添加')
+        return
+    }
+
     switchGen += 1
     setCollapsed(!collapsed)
     applyCollapsedState()
@@ -280,6 +325,12 @@ function applyCollapsedState(): void {
 
     const shouldCollapse = collapsed && domlinkblocks.classList.contains('with-groups')
     domlinkblocks.classList.toggle('addon-groups-collapsed', shouldCollapse)
+
+    const selected = domlinkmini?.querySelector<HTMLButtonElement>('.link-title.selected-group')
+    if (selected) {
+        selected.setAttribute('aria-expanded', shouldCollapse ? 'false' : 'true')
+        selected.title = shouldCollapse ? '点击展开链接' : '点击折叠链接'
+    }
 }
 
 function markSelected(button: HTMLButtonElement): void {

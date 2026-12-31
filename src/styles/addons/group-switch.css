@@ -74,6 +74,19 @@
     -webkit-backdrop-filter: none;
 }
 
+#linkblocks.addon-groups-collapsed #link-mini .addon-group-capsule {
+    opacity: 0.45;
+    border-style: dashed;
+}
+
+#linkblocks.addon-groups-collapsed #link-mini .link-title.selected-group {
+    opacity: 0.78;
+}
+
+#linkblocks.addon-groups-collapsed #link-mini .link-title.selected-group:hover {
+    opacity: 1;
+}
+
 @media (prefers-reduced-motion: no-preference) {
     #linkblocks.with-groups .link-group:not(.pinned) > .link-list {
         transition:

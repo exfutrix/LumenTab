@@ -110,7 +110,7 @@ let selectallTimer: ReturnType<typeof setTimeout>
 
 export async function quickLinks(init?: LinksInit, event?: LinksUpdate): Promise<void> {
     if (event) {
-        linksUpdate(event)
+        await linksUpdate(event)
         return
     }
 
@@ -457,13 +457,13 @@ export async function linksUpdate(update: LinksUpdate): Promise<void> {
         data = updateLink(update.updateLink, data)
     }
     if (update.deleteLinks) {
-        data = deleteLinks(update.deleteLinks, data)
+        data = await deleteLinks(update.deleteLinks, data)
     }
     if (update.groupTitle) {
         data = changeGroupTitle(update.groupTitle, data)
     }
     if (update.deleteGroup !== undefined) {
-        data = deleteGroup(update.deleteGroup, data)
+        data = await deleteGroup(update.deleteGroup, data)
     }
     if (update.groups !== undefined) {
         data = toggleGroups(update.groups, data)
@@ -489,7 +489,7 @@ export async function linksUpdate(update: LinksUpdate): Promise<void> {
         return
     }
 
-    storage.sync.set(data)
+    await storage.sync.set(data)
 }
 
 function linkSubmission(args: SubmitLink | SubmitFolder, data: Sync): Sync {
@@ -744,11 +744,14 @@ function removeEmptyFolders(data: Sync, folderIds: string[]): Sync {
     return data
 }
 
-function deleteLinks(ids: string[], data: Sync): Sync {
+async function deleteLinks(ids: string[], data: Sync): Promise<Sync> {
     const parents: string[] = []
 
     for (const id of ids) {
-        const link = data[id] as Link
+        const link = data[id] as Link | undefined
+        if (!link) {
+            continue
+        }
 
         if (link.parent !== undefined) {
             parents.push(String(link.parent))
@@ -771,7 +774,7 @@ function deleteLinks(ids: string[], data: Sync): Sync {
 
     const wasInFolder = document.querySelector('.link-group.in-folder') !== null
 
-    storage.sync.clear()
+    await storage.sync.clear()
     const correctdata = correctLinksOrder(removeEmptyFolders(data, parents))
     animateLinksRemove(ids)
 

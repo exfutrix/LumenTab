@@ -30,7 +30,7 @@ html[data-wallpaper-guard='on'] #background-wrapper::before {
 /* Subtle OKLCH micro-tint on sliding capsules and frosted glass rims */
 #link-mini .addon-group-capsule,
 body.addon-pomodoro-shown .addon-pmdr-capsule,
-.addon-rain-capsule {
+html:not([data-theme='light']) .addon-rain-capsule {
     border-color: color-mix(in oklch, rgb(255 255 255 / 0.18) 76%, var(--addon-accent-adaptive));
     background: color-mix(in oklch, rgb(255 255 255 / 0.16) 82%, var(--addon-accent-adaptive));
 }
