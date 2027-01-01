@@ -5,6 +5,20 @@ import type { Sync } from '../../../types/sync.ts'
 
 export type DateFormat = Sync['dateformat']
 
+export function formatAutoDate(date: Date, lang: string): string {
+    const formatted = new Intl.DateTimeFormat(lang, {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+    }).format(date)
+
+    if (lang.toLowerCase().startsWith('zh')) {
+        return formatted.replace(/日(星期|週|周)/, '日 $1')
+    }
+
+    return formatted
+}
+
 export function clockDate(
     wrapper: HTMLElement,
     date: Date,
@@ -30,8 +44,7 @@ export function clockDate(
     datedom.classList.add(dateformat)
 
     if (dateformat === 'auto') {
-        const intl = new Intl.DateTimeFormat(lang, { weekday: 'long', month: 'long', day: 'numeric' })
-        aa.textContent = intl.format(date)
+        aa.textContent = formatAutoDate(date, lang)
         bb.textContent = ''
         cc.textContent = ''
     }

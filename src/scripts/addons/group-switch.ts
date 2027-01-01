@@ -79,6 +79,19 @@ export function estimateFixedSlotHeight(
     return Math.ceil(safeRows * itemHeight + (safeRows - 1) * Math.max(0, rowGap) + listBorderExtra)
 }
 
+export function computeTargetSlotRows(
+    maxGroupLinks: number,
+    linksPerRow: number,
+    maxVisibleRows = MAX_VISIBLE_LINK_ROWS,
+): number {
+    if (!Number.isFinite(maxGroupLinks) || maxGroupLinks <= 0) {
+        return 1
+    }
+    const safeRow = Math.max(1, Math.round(Number.isFinite(linksPerRow) ? linksPerRow : 6))
+    const neededRows = Math.max(1, Math.ceil(maxGroupLinks / safeRow))
+    return Math.min(Math.max(1, Math.round(maxVisibleRows)), neededRows)
+}
+
 export function estimateSlotHeightFromCount(
     maxLinks: number,
     linksPerRow: number,
@@ -672,10 +685,17 @@ function refreshSlotHeight(): void {
     }
 
     const row = Number.parseInt(document.documentElement.style.getPropertyValue('--links-row') || '6', 10) || 6
-    const twoRowTarget = estimateFixedSlotHeight(lastItemHeight, lastRowGap, MAX_VISIBLE_LINK_ROWS)
+    let maxGroupLinks = currentLinkCount
+    for (const count of cachedGroupCounts.values()) {
+        if (count > maxGroupLinks) {
+            maxGroupLinks = count
+        }
+    }
+    const targetRows = computeTargetSlotRows(maxGroupLinks, row, MAX_VISIBLE_LINK_ROWS)
+    const rowTarget = estimateFixedSlotHeight(lastItemHeight, lastRowGap, targetRows)
     const maxViewportSlot = measureMaxSlotHeight()
-    let slotCap = twoRowTarget > 0 ? twoRowTarget : currentHeight
-    if (currentLinkCount <= row * MAX_VISIBLE_LINK_ROWS && currentHeight > slotCap) {
+    let slotCap = rowTarget > 0 ? rowTarget : currentHeight
+    if (currentLinkCount <= row * targetRows && currentHeight > slotCap) {
         slotCap = currentHeight
     }
     if (Number.isFinite(maxViewportSlot)) {

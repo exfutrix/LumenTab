@@ -34,12 +34,15 @@ import {
 } from '../../src/scripts/addons/soundscape.ts'
 import {
     computeMaxLinkSlotHeight,
+    computeTargetSlotRows,
     createWheelGateState,
     estimateFixedSlotHeight,
     estimateSlotHeightFromCount,
     MAX_VISIBLE_LINK_ROWS,
     stepGroupWheel,
 } from '../../src/scripts/addons/group-switch.ts'
+import { formatWeatherCompactParts, localizeWeatherDescription } from '../../src/scripts/features/weather/display.ts'
+import { formatAutoDate } from '../../src/scripts/features/clock/date.ts'
 import {
     ACTIVE_FRAME_MS,
     computeCrossfadeAlpha,
@@ -1146,4 +1149,124 @@ Deno.test('Option 1 fixes: potato zero-blur, lazy timezones, QuickAdd Escape cap
     const exported = withExportableAddons(structuredClone(SYNC_DEFAULT))
     assertEquals(exported.about.version, '1.0.0')
     assertEquals('lumentabAddons' in exported, true)
+})
+
+Deno.test('Layout polish A1 + B: dynamic max-row slot, zh weather fallback, compact single-line weather, spaced zh date', async () => {
+    // 1. Dynamic max-row slot calculation
+    assertEquals(computeTargetSlotRows(0, 6), 1)
+    assertEquals(computeTargetSlotRows(4, 6), 1)
+    assertEquals(computeTargetSlotRows(6, 6), 1)
+    assertEquals(computeTargetSlotRows(7, 6), 2)
+    assertEquals(computeTargetSlotRows(12, 6), 2)
+    assertEquals(computeTargetSlotRows(18, 6), 2)
+    assertEquals(computeTargetSlotRows(6, 4), 2)
+    assertEquals(computeTargetSlotRows(4, 4), 1)
+
+    // 2. Chinese weather fallback (ASCII + zh only)
+    assertEquals(localizeWeatherDescription('Clear', 'zh-CN'), '晴')
+    assertEquals(localizeWeatherDescription('Partly cloudy', 'zh-CN'), '多云')
+    assertEquals(localizeWeatherDescription('Overcast', 'zh-HK'), '阴')
+    assertEquals(localizeWeatherDescription('Light rain', 'zh-CN'), '小雨')
+    assertEquals(localizeWeatherDescription('Thunderstorm with heavy rain', 'zh-CN'), '雷阵雨')
+    assertEquals(localizeWeatherDescription('Clear', 'en'), 'Clear')
+    assertEquals(localizeWeatherDescription('partly cloudy', 'en'), 'Partly cloudy')
+    assertEquals(localizeWeatherDescription('多云转晴', 'zh-CN'), '多云转晴')
+    assertEquals(localizeWeatherDescription('', 'zh-CN'), '')
+
+    // 3. Compact single-line weather parts
+    assertEquals(
+        formatWeatherCompactParts({
+            description: 'Clear',
+            temp: 1,
+            feelsLike: -1,
+            forecastedHigh: 9,
+            temperatureMode: 'actual',
+            forecastDay: 'today',
+            lang: 'zh-CN',
+        }),
+        {
+            actualTemp: '1°',
+            desc: '晴',
+            showFeels: false,
+            feelsLabel: '',
+            feelsTemp: '',
+            forecastLabel: '最高 ',
+            forecastTemp: '9°',
+        },
+    )
+    assertEquals(
+        formatWeatherCompactParts({
+            description: 'Clear',
+            temp: 1,
+            feelsLike: -1,
+            forecastedHigh: 9,
+            temperatureMode: 'feelslike',
+            forecastDay: 'today',
+            lang: 'zh-CN',
+        }),
+        {
+            actualTemp: '1°',
+            desc: '晴',
+            showFeels: true,
+            feelsLabel: '体感 ',
+            feelsTemp: '-1°',
+            forecastLabel: '最高 ',
+            forecastTemp: '9°',
+        },
+    )
+    assertEquals(
+        formatWeatherCompactParts({
+            description: 'Clear',
+            temp: 1,
+            feelsLike: -1,
+            forecastedHigh: 9,
+            temperatureMode: 'both',
+            forecastDay: 'today',
+            lang: 'zh-CN',
+        }).feelsTemp,
+        '-1°',
+    )
+    assertEquals(
+        formatWeatherCompactParts({
+            description: 'Clear',
+            temp: 1,
+            feelsLike: -1,
+            forecastedHigh: 9,
+            temperatureMode: 'actual',
+            forecastDay: 'today',
+            lang: 'en',
+        }).forecastLabel,
+        'High ',
+    )
+    const enFeels = formatWeatherCompactParts({
+        description: 'Clear',
+        temp: 1,
+        feelsLike: -1,
+        forecastedHigh: 9,
+        temperatureMode: 'feelslike',
+        forecastDay: 'tomorrow',
+        lang: 'en',
+    })
+    assertEquals(enFeels.feelsLabel, 'Feels like ')
+    assertEquals(enFeels.forecastLabel, 'Tomorrow high ')
+
+    // 4. Spaced Chinese date without altering English
+    const sampleDate = new Date(2027, 0, 2)
+    assertEquals(formatAutoDate(sampleDate, 'zh-CN'), '1月2日 星期六')
+    assertEquals(formatAutoDate(sampleDate, 'en'), 'Saturday, January 2')
+
+    // 5. Structural CSS/TS assertions
+    const groupTs = await Deno.readTextFile(new URL('../../src/scripts/addons/group-switch.ts', import.meta.url))
+    assertEquals(groupTs.includes('computeTargetSlotRows(maxGroupLinks'), true)
+
+    const groupCss = await Deno.readTextFile(new URL('../../src/styles/addons/group-switch.css', import.meta.url))
+    assertEquals(groupCss.includes('padding-top: clamp(16px, 1.15em, 20px);'), true)
+
+    const mainCss = await Deno.readTextFile(new URL('../../src/styles/features/main.css', import.meta.url))
+    assertEquals(mainCss.includes('display: inline-flex;'), true)
+    assertEquals(mainCss.includes("content: '\\a';"), false)
+
+    const reqTs = await Deno.readTextFile(new URL('../../src/scripts/features/weather/request.ts', import.meta.url))
+    assertEquals(reqTs.includes("document.getElementById('current-desc')"), true)
+    assertEquals(reqTs.includes("weatherdom?.classList.add('is-offline')"), true)
 })

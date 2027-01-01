@@ -8,9 +8,12 @@ import { addonText } from '../../addons/addon-i18n.ts'
 
 export function renderWeatherOfflineHint(): void {
     const weatherdom = document.getElementById('weather')
+    const currentDesc = document.getElementById('current-desc')
     const current = document.getElementById('current')
-    if (current && !current.textContent?.trim()) {
-        current.textContent = addonText('天气暂不可用', 'Weather unavailable')
+    const target = currentDesc ?? current
+    if (target && !current?.textContent?.trim()) {
+        target.textContent = addonText('天气暂不可用', 'Weather unavailable')
+        weatherdom?.classList.add('is-offline')
         weatherdom?.classList.remove('wait', 'init')
     }
 }
