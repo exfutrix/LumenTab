@@ -1178,12 +1178,21 @@ function correctLinksOrder(data: Sync): Sync {
 }
 
 function getIconFromLinkElem(link: LinkElem): string {
-    if (!link.icon?.value) {
+    if (!link.icon?.value || link.icon.type === 'auto') {
         return getDefaultIcon(link.url)
     }
 
     if (link.icon.type === 'file') {
         return link._id
+    }
+
+    try {
+        const host = new URL(link.icon.value).hostname.toLowerCase()
+        if (host === 'bonjourr.fr' || host.endsWith('.bonjourr.fr')) {
+            return getDefaultIcon(link.url)
+        }
+    } catch {
+        // Non-URL custom icon values fall through as-is
     }
 
     return link.icon.value

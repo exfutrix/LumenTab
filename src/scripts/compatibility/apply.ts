@@ -84,6 +84,10 @@ export function filterData(from: 'update' | 'import', current: Sync, target?: Pa
 
     //
 
+    if (newcurrent.searchbar) {
+        newcurrent.searchbar.on = false
+    }
+
     newcurrent.about = {
         browser: PLATFORM,
         version: CURRENT_VERSION,

@@ -91,14 +91,10 @@ export function newLinkIcons(data: Import): Import {
             const icon = link.icon as string
             const faviconWasAutomatic = icon.startsWith('https://services.bonjourr.fr') || isNumber(icon)
 
-            // only used if automatic. When link icons had been refreshed, they stored the unix timestamp from when they were refreshed, so takes care of it
-            const autoValue = faviconWasAutomatic && isNumber(icon)
-                ? `https://services.bonjourr.fr/favicon/blob/${link.url}?r=${icon}`
-                : undefined
-
+            // Only used if automatic: drop legacy bonjourr favicon proxy URLs and let local resolver handle them
             link.icon = {
                 type: faviconWasAutomatic ? 'auto' : 'url',
-                value: faviconWasAutomatic ? autoValue : icon,
+                value: faviconWasAutomatic ? undefined : icon,
             }
         }
 
@@ -499,12 +495,35 @@ export function removeLinkgroupDuplicates(current: Sync): Sync {
     return current
 }
 
+function sanitizeSearchbarFromMove(move: Sync['move']): void {
+    const selections: Array<'single' | 'double' | 'triple'> = ['single', 'double', 'triple']
+    for (const sel of selections) {
+        const layout = move.layouts?.[sel]
+        if (!layout) {
+            continue
+        }
+        if (layout.items && 'searchbar' in layout.items) {
+            delete (layout.items as Record<string, unknown>).searchbar
+        }
+        if (Array.isArray(layout.grid)) {
+            const replaced = layout.grid.map((row) => row.map((cell) => cell === 'searchbar' ? '.' : cell))
+            const nonEmpty = replaced.filter((row) => row.some((cell) => cell !== '.'))
+            layout.grid = nonEmpty.length > 0 ? nonEmpty : structuredClone(defaultLayouts[sel].grid)
+        }
+    }
+}
+
 export function toggleMoveWidgets(current: Sync, imported: Import): Sync {
     // When import doesn't have move, other widgets can still be different
     // This updates current grid with the widgets states from import
+    // Searchbar widget has been retired in favor of Spotlight; keep engine preferences only.
+    if (current.searchbar) {
+        current.searchbar.on = false
+    }
 
     if (imported.move) {
         current.move = imported.move
+        sanitizeSearchbarFromMove(current.move)
 
         const layout = current.move.layouts[current.move.selection]
         const grid = layout?.grid ?? defaultLayouts[current.move.selection].grid
@@ -520,9 +539,6 @@ export function toggleMoveWidgets(current: Sync, imported: Import): Sync {
         if (current.quotes) {
             current.quotes.on = area.includes('quotes')
         }
-        if (current.searchbar) {
-            current.searchbar.on = area.includes('searchbar')
-        }
 
         return current
     }
@@ -534,7 +550,6 @@ export function toggleMoveWidgets(current: Sync, imported: Import): Sync {
             notes: imported.notes?.on ?? current.notes?.on,
             quotes: imported.quotes?.on ?? current.quotes?.on,
             pomodoro: imported.pomodoro?.on ?? current.pomodoro?.on,
-            searchbar: imported.searchbar?.on ?? current.searchbar?.on,
             quicklinks: imported.quicklinks ?? current.quicklinks,
         }
 
@@ -543,7 +558,6 @@ export function toggleMoveWidgets(current: Sync, imported: Import): Sync {
             main: current.main !== importStates.main,
             notes: current.notes?.on !== importStates.notes,
             quotes: current.quotes?.on !== importStates.quotes,
-            searchbar: current.searchbar?.on !== importStates.searchbar,
             quicklinks: current.quicklinks !== importStates.quicklinks,
         }
 
@@ -552,6 +566,8 @@ export function toggleMoveWidgets(current: Sync, imported: Import): Sync {
         if (Object.keys(imported).some((key) => key.match(/time|main|notes|quotes|searchbar|quicklinks/g))) {
             current.move.selection = 'single'
         }
+
+        sanitizeSearchbarFromMove(current.move)
 
         const selection = current.move.selection
         const layout = structuredClone(current.move.layouts[selection])

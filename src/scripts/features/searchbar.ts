@@ -1,177 +1,90 @@
-import { EXTENSION, IS_MOBILE, PLATFORM, SEARCHBAR_ENGINES } from '../defaults.ts'
-import { isSafeHttpUrl, opacityFromHex, stringMaxSize } from '../shared/generic.ts'
-import { hexColorFromSplitRange } from '../shared/dom.ts'
-import { getLang, tradThis } from '../utils/translations.ts'
+import { SEARCHBAR_ENGINES } from '../defaults.ts'
+import { isSafeHttpUrl, stringMaxSize } from '../shared/generic.ts'
+import { tradThis } from '../utils/translations.ts'
 import { eventDebounce } from '../utils/debounce.ts'
 import { storage } from '../storage.ts'
+import { networkForm } from '../shared/form.ts'
+import { setInput, toggleSettingsDropdown } from '../settings.ts'
+import { showAddonToast } from '../addons/addon-toast.ts'
+import { addonText } from '../addons/addon-i18n.ts'
 
 import type { SearchEngines } from '../../types/shared.ts'
 import type { Searchbar } from '../../types/sync.ts'
-import { networkForm } from '../shared/form.ts'
-import { setInput, toggleSettingsDropdown } from '../settings.ts'
-import { handleSearchBarActions, initSearchBarActionsEvents } from './contextmenu.ts'
-import { showAddonToast } from '../addons/addon-toast.ts'
-import { addonText } from '../addons/addon-i18n.ts'
 
 type SearchbarUpdate = {
     engine?: string
     newtab?: boolean
-    width?: string
-    suggestions?: boolean
-    placeholder?: string
     request?: true
-    background?: true
 }
 
-type UndefinedElement = Element | undefined | null
-
-const customEngineForm = networkForm('f_sbrequest')
-
-let socket: WebSocket | undefined
 const domainPattern = /^(?!.*\s)(?:https?:\/\/)?([a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.[a-zA-Z0-9-]{2,})/i
-const engineDetails: Record<SearchEngines, { name: string; url: string }> = {
-    default: { name: 'Google', url: '' },
-    google: { name: 'Google', url: 'https://www.google.com/search?q=%s' },
-    ddg: { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=%s' },
-    startpage: { name: 'Startpage', url: 'https://www.startpage.com/do/search?query=%s' },
-    qwant: { name: 'Qwant', url: 'https://www.qwant.com/?q=%s' },
-    yahoo: { name: 'Yahoo', url: 'https://search.yahoo.com/search?q=%s' },
-    bing: { name: 'Bing', url: 'https://www.bing.com/search?q=%s' },
-    brave: { name: 'Brave', url: 'https://search.brave.com/search?q=%s' },
-    ecosia: { name: 'Ecosia', url: 'https://www.ecosia.org/search?q=%s' },
-    lilo: { name: 'Lilo', url: 'https://search.lilo.org/?q=%s' },
-    baidu: { name: 'Baidu', url: 'https://www.baidu.com/s?wd=%s' },
-    custom: { name: 'Custom', url: '' },
+
+/**
+ * Validates a custom search engine URL template for Spotlight fallback search.
+ * Requires an http(s) URL containing `%s` with no whitespace.
+ */
+export function validateSearchTemplate(
+    raw: string,
+): { ok: true; value: string } | { ok: false; reason: 'url' | 'placeholder' } {
+    const value = raw.trim()
+    if (!value) {
+        return { ok: true, value: '' }
+    }
+    if (!value.includes('%s')) {
+        return { ok: false, reason: 'placeholder' }
+    }
+    if (!domainPattern.test(value) || !isSafeHttpUrl(value.replace('%s', 'test'))) {
+        return { ok: false, reason: 'url' }
+    }
+    return { ok: true, value: stringMaxSize(value, 512) }
 }
 
-const domsuggestions = document.getElementById('sb-suggestions') as HTMLUListElement | undefined
-const domcontainer = document.getElementById('sb_container') as HTMLDivElement | undefined
-const domsearchbar = document.getElementById('searchbar') as HTMLInputElement | undefined
-const dombuttons = document.getElementById('sb-buttons') as HTMLDivElement | undefined
-const emptyButton = document.getElementById('sb_empty')
-
-const display = (shown = false) => domcontainer?.classList.toggle('hidden', !shown)
-const setRequest = (value = '') => {
-    const safe = value && isSafeHttpUrl(value.replace('%s', 'test')) ? stringMaxSize(value, 512) : ''
-    domcontainer?.setAttribute('data-request', safe)
-}
-const setNewtab = (value = false) => domcontainer?.setAttribute('data-newtab', value.toString())
-const setSuggestions = (value = true) => domcontainer?.setAttribute('data-suggestions', value.toString())
-
-const setWidth = (value = 30) =>
-    document.documentElement.style.setProperty('--searchbar-width', `${value.toString()}em`)
-const setBackground = (value = '#fff2') => {
-    document.documentElement.style.setProperty('--searchbar-background', value)
-    document
-        .getElementById('sb_container')
-        ?.classList.toggle('opaque', value.includes('#fff') && opacityFromHex(value) > 7)
-}
-
-export function searchbar(init?: Searchbar, update?: SearchbarUpdate): void {
-    setDefaultPlaceholder(init)
-
+/**
+ * Updates Spotlight's fallback search engine preferences stored under `sync.searchbar`.
+ * The legacy on-page searchbar widget has been retired in favor of Spotlight.
+ */
+export function searchbar(_init?: Searchbar, update?: SearchbarUpdate): void {
     if (update) {
-        updateSearchbar(update)
-        return
-    }
-
-    try {
-        display(init?.on)
-        setWidth(init?.width)
-        handleSearchBarActions(init?.engine)
-        setEngine(init?.engine)
-        setRequest(init?.request)
-        setNewtab(init?.newtab)
-        setPlaceholder(init?.placeholder, init?.engine)
-        setSuggestions(init?.suggestions)
-        setBackground(init?.background)
-
-        initSearchBarActionsEvents()
-        dombuttons?.addEventListener('click', focusSearchbar)
-        emptyButton?.addEventListener('click', removeInputText)
-        domcontainer?.addEventListener('submit', submitSearch)
-        domsearchbar?.addEventListener('input', handleUserInput)
-
-        // closes context menu when searchbar is focused
-        domsearchbar?.addEventListener('focus', () => {
-            document.dispatchEvent(new Event('close-edit'))
-            domsearchbar.focus()
-            ensureSuggestions()
-        })
-
-        document.addEventListener('keydown', searchbarShortcut)
-    } catch (_) {
-        //...
+        void updateSearchbar(update)
     }
 }
 
-async function updateSearchbar({
-    engine,
-    newtab,
-    background,
-    placeholder,
-    request,
-    suggestions,
-    width,
-}: SearchbarUpdate): Promise<void> {
+async function updateSearchbar({ engine, newtab, request }: SearchbarUpdate): Promise<void> {
     const data = await storage.sync.get()
-    const { searchbar } = data
+    const current = data.searchbar
 
-    if (!searchbar) {
+    if (!current) {
         return
     }
+
+    current.on = false
 
     if (isValidEngine(engine)) {
         toggleSettingsDropdown('searchbar_request', engine === 'custom')
-        searchbar.engine = engine
-        setPlaceholder(searchbar.placeholder, searchbar.engine)
-        setEngine(engine)
+        current.engine = engine
         setInput('i_sbengine', engine)
     }
 
-    if (suggestions !== undefined) {
-        searchbar.suggestions = suggestions
-        setSuggestions(suggestions)
-    }
-
     if (newtab !== undefined) {
-        searchbar.newtab = newtab
-        setNewtab(newtab)
-    }
-
-    if (width !== undefined) {
-        searchbar.width = Number.parseInt(width)
-        setWidth(searchbar.width)
-    }
-
-    if (placeholder !== undefined) {
-        searchbar.placeholder = placeholder
-        setPlaceholder(placeholder, searchbar.engine)
-    }
-
-    if (background) {
-        searchbar.background = hexColorFromSplitRange('sb-background-range')
-        setBackground(searchbar.background)
+        current.newtab = newtab
     }
 
     if (request) {
         const form = document.querySelector<HTMLFormElement>('#f_sbrequest')
-
         if (!form) {
             return
         }
 
+        const customEngineForm = networkForm('f_sbrequest')
         const formdata = new FormData(form)
-        const value = formdata.get('sbrequest')?.toString() ?? ''
+        const rawValue = formdata.get('sbrequest')?.toString() ?? ''
         const inputEl = document.getElementById('i_sbrequest') as HTMLInputElement | null
-        const noQueryPlaceholder = !value.includes('%s') && value.length > 0
-        const badCustomDomain = !value.match(domainPattern)
-        const unsafeProtocol = value.length > 0 && !isSafeHttpUrl(value.replace('%s', 'test'))
+        const check = validateSearchTemplate(rawValue)
 
-        if (badCustomDomain || noQueryPlaceholder || unsafeProtocol) {
+        if (!check.ok) {
             inputEl?.setAttribute('aria-invalid', 'true')
             customEngineForm.warn(
-                tradThis(badCustomDomain || unsafeProtocol ? 'URL seems wrong' : 'No %s present in URL'),
+                tradThis(check.reason === 'url' ? 'URL seems wrong' : 'No %s present in URL'),
             )
             showAddonToast(
                 addonText(
@@ -183,374 +96,22 @@ async function updateSearchbar({
         }
 
         inputEl?.removeAttribute('aria-invalid')
-        searchbar.request = stringMaxSize(value, 512)
-        setRequest(searchbar.request)
+        current.request = check.value
         customEngineForm.accept()
     }
 
-    eventDebounce({ searchbar })
+    eventDebounce({ searchbar: current })
 
-    // so that settingsInit() has up to date data if settings are changed before init
     document.dispatchEvent(
         new CustomEvent('updateSettingsBeforeInit', {
             detail: {
                 key: 'searchbar',
-                value: searchbar,
+                value: current,
             },
         }),
     )
 }
 
-//
-//	Search Submission
-//
-
-function isValidUrl(string: string): boolean {
-    try {
-        const basicURL = !!new URL(string)
-        const regexMatch = domainPattern.test(string)
-        return basicURL && regexMatch
-    } catch (_) {
-        return false
-    }
-}
-
-function createSearchUrl(val: string, engine: string): string {
-    if (!isValidEngine(engine)) {
-        return ''
-    }
-
-    const url = engine === 'custom' ? domcontainer?.dataset.request || '' : engineDetails[engine].url
-    if (engine === 'custom' && !url) {
-        return ''
-    }
-
-    let result = ''
-    const query = encodeURIComponent(val ?? '')
-    const localizedEngine = tradThis(engine)
-
-    result = localizedEngine.includes('%s') ? localizedEngine : url
-    result = result.replace('%s', query)
-
-    return isSafeHttpUrl(result) ? result : ''
-}
-
-function submitSearch(e: Event): void {
-    e.preventDefault()
-
-    const canUseDefault = !IS_MOBILE && (PLATFORM === 'chrome' || PLATFORM === 'firefox')
-    const newtab = domcontainer?.dataset.newtab === 'true'
-    const val = domsearchbar?.value
-    let engine = domcontainer?.dataset.engine ?? 'default'
-
-    if (!val) {
-        return
-    }
-
-    // closes suggestion socket if not open in new tab
-    if (socket && !newtab) {
-        socket.close()
-    }
-
-    if (canUseDefault && engine === 'default') {
-        const searchApi = (EXTENSION as typeof chrome | undefined)?.search
-        if (typeof searchApi?.query === 'function') {
-            searchApi.query({
-                disposition: newtab ? 'NEW_TAB' : 'CURRENT_TAB',
-                text: val,
-            })
-
-            if (newtab) {
-                removeInputText()
-                hideResultsAndSuggestions()
-            }
-
-            return
-        }
-
-        showAddonToast(
-            addonText(
-                '未授权浏览器默认搜索，已改用 Google 搜索',
-                'Default browser search permission not granted — falling back to Google',
-            ),
-        )
-    }
-
-    engine = engine.replace('default', 'google')
-
-    const hasProtocol = val.startsWith('http://') || val.startsWith('https://')
-    const domainUrl = hasProtocol ? val : `https://${val}`
-    const searchUrl = createSearchUrl(val, engine)
-    const url = isValidUrl(domainUrl) ? domainUrl : searchUrl
-
-    if (!isSafeHttpUrl(url)) {
-        showAddonToast(
-            addonText('搜索地址无效，已取消打开', 'Invalid search URL — blocked for safety'),
-        )
-        return
-    }
-
-    if (newtab) {
-        globalThis.open(url, '_blank', 'noopener')
-        removeInputText()
-        hideResultsAndSuggestions()
-        return
-    }
-
-    globalThis.open(url, '_self')
-    return
-}
-
-//
-//	Suggestions
-//
-
-function initSuggestions(): void {
-    function selectShownResult(next: UndefinedElement): UndefinedElement {
-        return next?.classList.contains('shown') ? next : null
-    }
-
-    function applyResultContentToInput(elem: UndefinedElement): void {
-        if (!(elem && domsearchbar)) {
-            return
-        }
-
-        domsearchbar.value = elem?.querySelector('.suggest-result')?.textContent ?? ''
-    }
-
-    for (let ii = 0; ii < 10; ii++) {
-        const li = document.createElement('li')
-        const image = document.createElement('img')
-        const wrapper = document.createElement('div')
-        const result = document.createElement('p')
-        const description = document.createElement('p')
-
-        li.setAttribute('tabindex', '0')
-        image.setAttribute('draggable', 'false')
-        image.setAttribute('width', '16')
-        image.setAttribute('height', '16')
-
-        result.classList.add('suggest-result')
-        description.classList.add('suggest-desc')
-
-        wrapper.appendChild(result)
-        wrapper.appendChild(description)
-        li.appendChild(image)
-        li.appendChild(wrapper)
-
-        li.addEventListener('mouseenter', () => {
-            domcontainer?.querySelector('li[aria-selected="true"]')?.removeAttribute('aria-selected')
-            li?.setAttribute('aria-selected', 'true')
-        })
-
-        li.addEventListener('mouseleave', () => {
-            li?.removeAttribute('aria-selected')
-        })
-
-        li.addEventListener('click', (e) => {
-            applyResultContentToInput(li)
-            submitSearch(e)
-        })
-
-        domsuggestions?.appendChild(li)
-    }
-
-    function toggleSuggestions(e: FocusEvent): void {
-        const relatedTarget = e?.relatedTarget as Element
-        const targetIsResult = relatedTarget?.parentElement?.id === 'sb-suggestions'
-        const hasResults = document.querySelectorAll('#sb-suggestions li.shown')?.length > 0
-        const isFocus = e.type === 'focus'
-
-        if (!targetIsResult) {
-            domsuggestions?.classList.toggle('shown', isFocus && hasResults)
-        }
-    }
-
-    function navigateSuggestions(e: KeyboardEvent): void {
-        if (e.isComposing || e.keyCode === 229) {
-            return
-        }
-        const isArrowDown = e.code === 'ArrowDown'
-        const isArrowUp = e.code === 'ArrowUp'
-        const isEnter = e.code === 'Enter'
-        const isEscape = e.code === 'Escape'
-        let lastSelected = domsuggestions?.querySelector('li[aria-selected="true"]')
-
-        lastSelected?.removeAttribute('aria-selected')
-
-        if (isEscape) {
-            return
-        }
-
-        if (isArrowDown) {
-            lastSelected = selectShownResult(lastSelected?.nextElementSibling) ??
-                domsuggestions?.querySelector('li.shown')
-            applyResultContentToInput(lastSelected)
-        }
-
-        if (isArrowUp) {
-            lastSelected = selectShownResult(lastSelected?.previousElementSibling)
-            applyResultContentToInput(lastSelected)
-            e.preventDefault()
-        }
-
-        if (isEnter && lastSelected) {
-            applyResultContentToInput(lastSelected)
-            submitSearch(e)
-        }
-
-        lastSelected?.setAttribute('aria-selected', 'true')
-    }
-
-    domcontainer?.addEventListener('keydown', navigateSuggestions)
-    domsearchbar?.addEventListener('focus', toggleSuggestions)
-    domsearchbar?.addEventListener('blur', toggleSuggestions)
-    emptyButton?.addEventListener('click', hideResultsAndSuggestions)
-
-    void createSuggestionSocket()
-}
-
-function createSuggestionSocket(): Promise<void> {
-    // Live keystroke search suggestions proxy (services.bonjourr.fr) removed for privacy and independence.
-    socket = undefined
-    return Promise.resolve()
-}
-
-function ensureSuggestions(): void {
-    if (domcontainer?.dataset.suggestions !== 'true') {
-        return
-    }
-
-    if (domsuggestions?.childElementCount === 0) {
-        initSuggestions()
-        return
-    }
-
-    if (socket?.readyState !== WebSocket.OPEN) {
-        void createSuggestionSocket()
-    }
-}
-
-function suggestionEngine(): string {
-    return (domcontainer?.dataset.engine ?? 'ddg').replace('custom', 'ddg').replace('default', 'google')
-}
-
-function sendSuggestionQuery(): void {
-    const value = domsearchbar?.value ?? ''
-    const hasProtocol = value.startsWith('http://') || value.startsWith('https://')
-    const withProtocol = hasProtocol ? value : `https://${value}`
-    const startsTypingProtocol = 'https://'.startsWith(value) || 'http://'.startsWith(value)
-
-    if (!value || startsTypingProtocol || isValidUrl(withProtocol)) {
-        return
-    }
-
-    if (domcontainer?.dataset.suggestions !== 'true') {
-        return
-    }
-
-    if (socket?.readyState !== WebSocket.OPEN) {
-        void loadSuggestionFallback(value)
-        return
-    }
-
-    const query = encodeURIComponent(value)
-    socket.send(JSON.stringify({ q: query, with: suggestionEngine(), lang: getLang() }))
-}
-
-function loadSuggestionFallback(_value: string): Promise<void> {
-    // Disabled: no external keystroke suggestions service.
-    return Promise.resolve()
-}
-
-function hideResultsAndSuggestions(): void {
-    const children = Object.values(domsuggestions?.children ?? [])
-    for (const child of children) {
-        child.classList.remove('shown')
-    }
-    domsuggestions?.classList.remove('shown')
-}
-
-//
-//	Searchbar Events
-//
-
-function handleUserInput(e: Event): void {
-    const value = ((e as InputEvent).target as HTMLInputElement).value ?? ''
-    const hasProtocol = value.startsWith('http://') || value.startsWith('https://')
-    const withProtocol = hasProtocol ? value : `https://${value}`
-    const startsTypingProtocol = 'https://'.startsWith(value) || 'http://'.startsWith(value)
-
-    // Button display toggle
-    if (domsearchbar) {
-        toggleInputButton(value.length > 0)
-    }
-
-    if (value === '') {
-        for (const li of document.querySelectorAll('#sb-suggestions li.shown') ?? []) {
-            li.classList.remove('shown')
-        }
-        domsuggestions?.classList.remove('shown')
-        return
-    }
-
-    if (startsTypingProtocol || isValidUrl(withProtocol)) {
-        domsuggestions?.classList.remove('shown')
-        return
-    }
-
-    ensureSuggestions()
-    sendSuggestionQuery()
-}
-
-function toggleInputButton(enabled: boolean): void {
-    document.getElementById('sb-buttons')?.classList.toggle('shown', enabled)
-    document.getElementById('sb_empty')?.toggleAttribute('disabled', !enabled)
-    document.getElementById('sb_submit')?.toggleAttribute('disabled', !enabled)
-}
-
-function removeInputText(): void {
-    if (domsearchbar) {
-        domsearchbar.focus()
-        domsearchbar.value = ''
-        toggleInputButton(false)
-    }
-}
-
-function focusSearchbar(): void {
-    if (dombuttons?.classList.contains('shown') === false) {
-        domsearchbar?.focus()
-    }
-}
-
-function searchbarShortcut(event: KeyboardEvent): void {
-    const target = event.target as Element
-    const fromBody = target.tagName === 'BODY'
-
-    if (fromBody && event.key === '/') {
-        domsearchbar?.focus()
-        domsearchbar?.select()
-        event.preventDefault()
-    }
-}
-
 function isValidEngine(str = ''): str is SearchEngines {
     return SEARCHBAR_ENGINES.includes(str as SearchEngines)
-}
-
-const setEngine = (value = 'google') => {
-    handleSearchBarActions(value as SearchEngines)
-    domcontainer?.setAttribute('data-engine', value)
-}
-
-const setPlaceholder = (value = '', engine: SearchEngines = 'default') => {
-    const placeholder = value ? value.replace('$engine', engineDetails[engine].name) : ''
-    domsearchbar?.setAttribute('placeholder', placeholder)
-}
-
-// translates the default placeholder on first init
-function setDefaultPlaceholder(init?: Searchbar): void {
-    if (init && init.placeholder === '--sb-default-placeholder--') {
-        updateSearchbar({ placeholder: tradThis('Search') })
-    }
 }

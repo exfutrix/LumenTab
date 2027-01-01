@@ -2,6 +2,7 @@ import { displayWeather, handleForecastDisplay } from './display.ts'
 import { fetchOpenMeteoForecast, geocodeCityOpenMeteo } from './open-meteo.ts'
 import { getLang } from '../../utils/translations.ts'
 import { handleGeolOption } from './settings.ts'
+import { hasDataCollectionPermission } from '../../utils/permissions.ts'
 import { storage } from '../../storage.ts'
 import { addonText } from '../../addons/addon-i18n.ts'
 
@@ -14,7 +15,10 @@ export function renderWeatherOfflineHint(needsCity = false): void {
     const currentDesc = document.getElementById('current-desc')
     const current = document.getElementById('current')
     const target = currentDesc ?? current
-    if (target && !current?.textContent?.trim()) {
+    const canReplace = !current?.textContent?.trim() ||
+        weatherdom?.classList.contains('is-offline') ||
+        weatherdom?.classList.contains('is-needs-city')
+    if (target && canReplace) {
         if (needsCity && navigator.onLine) {
             target.textContent = addonText('点击设置天气城市', 'Set weather city')
             if (weatherdom && !weatherdom.dataset.cityPromptBound) {
@@ -70,6 +74,10 @@ export async function weatherCacheControl(data: Weather, lastWeather?: LastWeath
 export async function requestNewWeather(data: Weather, lastWeather?: LastWeather): Promise<LastWeather | undefined> {
     if (!navigator.onLine) {
         return lastWeather
+    }
+
+    if (!(await hasDataCollectionPermission('locationInfo'))) {
+        return undefined
     }
 
     const lang = getLang()

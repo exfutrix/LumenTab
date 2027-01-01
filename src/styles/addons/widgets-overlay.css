@@ -192,48 +192,6 @@ body.addon-search-open #addon-search-backdrop {
     pointer-events: auto;
 }
 
-#sb_container:not(.hidden) {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    right: auto;
-    z-index: 8;
-    place-self: auto;
-    align-self: auto;
-    justify-self: auto;
-    width: min(42em, calc(100vw - 3.2em));
-    min-width: 0;
-    max-width: min(42em, calc(100vw - 3.2em));
-    margin: 0;
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transform: translate(-50%, calc(-50% - 8px)) scale(0.98);
-}
-
-#sb_container:not(.hidden) #searchbar {
-    height: 3.15em;
-    padding-inline-start: 1.15em;
-    font-size: 1.5em;
-}
-
-#sb_container:not(.hidden) #sb-suggestions {
-    top: calc(100% + 0.45em);
-    font-size: 1.35em;
-}
-
-body.addon-search-open #sb_container:not(.hidden) {
-    opacity: 1;
-    visibility: visible;
-    pointer-events: auto;
-    transform: translate(-50%, -50%) scale(1);
-}
-
-body.addon-search-open #sb_container:not(.hidden) #searchbar-wrapper,
-body.addon-search-open #sb-suggestions.shown {
-    box-shadow: rgb(0 0 0 / 0.28) 0 18px 50px;
-}
-
 body.addon-search-open dialog#contextmenu {
     z-index: 9;
 }
@@ -310,7 +268,6 @@ body:has(#addon-soundscape-panel:not([hidden])) #addon-first-run-hint {
     #pomodoro_container:not(.hidden) #pmdr_modes,
     #pomodoro_container:not(.hidden) #pmdr_timer,
     #pomodoro_container:not(.hidden) #bottomControls button,
-    #sb_container:not(.hidden),
     #addon-search-backdrop,
     #interface > *:not(#pomodoro_container),
     #quotes_container,
@@ -347,11 +304,6 @@ body:has(#addon-soundscape-panel:not([hidden])) #addon-first-run-hint {
 
     body:has(#quotes_container:not(.hidden)) #notes_container:not(.hidden) {
         bottom: 10.4em;
-    }
-
-    #sb_container:not(.hidden) {
-        width: calc(100vw - 1.6em);
-        max-width: calc(100vw - 1.6em);
     }
 }
 

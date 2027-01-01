@@ -6,6 +6,7 @@ import { isSafeHttpUrl, stringMaxSize } from '../../shared/generic.ts'
 import { networkForm } from '../../shared/form.ts'
 import { debounce } from '../../utils/debounce.ts'
 import { getLang, tradThis } from '../../utils/translations.ts'
+import { hasDataCollectionPermission, requestDataCollectionPermission } from '../../utils/permissions.ts'
 import { storage } from '../../storage.ts'
 import { showAddonToast } from '../../addons/addon-toast.ts'
 import { addonText } from '../../addons/addon-i18n.ts'
@@ -120,6 +121,16 @@ async function updateManualLocation(weather: Weather, lastWeather?: LastWeather)
     }
 
     city = stringMaxSize(city, 64)
+    if (!(await requestDataCollectionPermission('locationInfo'))) {
+        locationForm.warn(tradThis('Permission denied'))
+        showAddonToast(
+            addonText(
+                '未授权位置数据传输，天气保持未设置',
+                'Location data permission denied — weather left unset',
+            ),
+        )
+        return
+    }
     locationForm.load()
 
     const currentWeather = { ...weather, city }
@@ -157,6 +168,21 @@ async function updateGeolocation(geol: string, weather: Weather, lastWeather?: L
 
     if (!isGeolocation(geol)) {
         geolForm.warn('bad geolocation type')
+        return
+    }
+
+    if (geol !== 'off' && !(await requestDataCollectionPermission('locationInfo'))) {
+        const geolSel = document.getElementById('i_geol') as HTMLSelectElement | null
+        if (geolSel) {
+            geolSel.value = weather.geolocation
+        }
+        geolForm.warn(tradThis('Permission denied'))
+        showAddonToast(
+            addonText(
+                '未授权位置数据传输，已保留原定位方式',
+                'Location data permission denied — kept previous setting',
+            ),
+        )
         return
     }
 
@@ -243,6 +269,10 @@ async function fillLocationSuggestions(): Promise<void> {
 
     if (city.trim().length < 2) {
         removeLocationSuggestions()
+        return
+    }
+
+    if (!(await hasDataCollectionPermission('locationInfo'))) {
         return
     }
 

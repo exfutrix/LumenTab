@@ -1341,11 +1341,6 @@ async function switchLangs(nextLang: Langs): Promise<void> {
     const data = await storage.sync.get()
     const local = await storage.local.get(['quotesCache', 'userQuoteSelection', 'lastWeather'])
 
-    if (local?.lastWeather) {
-        local.lastWeather.timestamp = 0
-        local.lastWeather.forecasted_timestamp = 0
-    }
-
     data.lang = nextLang
     clock(data)
     initGroups(data)

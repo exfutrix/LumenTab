@@ -6,6 +6,9 @@ import { onSettingsLoad } from '../../utils/onsettingsload.ts'
 import { networkForm } from '../../shared/form.ts'
 import { fadeOut } from '../../shared/dom.ts'
 import { storage } from '../../storage.ts'
+import { hasDataCollectionPermission, requestDataCollectionPermission } from '../../utils/permissions.ts'
+import { showAddonToast } from '../../addons/addon-toast.ts'
+import { addonText } from '../../addons/addon-i18n.ts'
 import { importAddonConfig } from '../../addons/addon-store.ts'
 
 import type { Local, SyncType } from '../../../types/local.ts'
@@ -42,6 +45,16 @@ async function updateSyncOption(update: SyncUpdate): Promise<void> {
 
     if (update.down) {
         if (local.syncType === 'gist') {
+            if (!(await requestDataCollectionPermission('authenticationInfo'))) {
+                gistsyncform.warn('Permission denied')
+                showAddonToast(
+                    addonText(
+                        '未授权凭据传输，已取消 GitHub Gist 同步',
+                        'Authentication data permission denied — GitHub Gist sync cancelled',
+                    ),
+                )
+                return
+            }
             gistsyncform.load()
 
             try {
@@ -94,6 +107,16 @@ async function updateSyncOption(update: SyncUpdate): Promise<void> {
 
     if (update.up) {
         if (local.syncType === 'gist') {
+            if (!(await requestDataCollectionPermission('authenticationInfo'))) {
+                gistsyncform.warn('Permission denied')
+                showAddonToast(
+                    addonText(
+                        '未授权凭据传输，已取消 GitHub Gist 同步',
+                        'Authentication data permission denied — GitHub Gist sync cancelled',
+                    ),
+                )
+                return
+            }
             gistsyncform.load()
 
             try {
@@ -129,6 +152,16 @@ async function updateSyncOption(update: SyncUpdate): Promise<void> {
     }
 
     if (update.gistToken) {
+        if (!(await requestDataCollectionPermission('authenticationInfo'))) {
+            gistsyncform.warn('Permission denied')
+            showAddonToast(
+                addonText(
+                    '未授权凭据传输，已取消 GitHub Gist 同步',
+                    'Authentication data permission denied — GitHub Gist sync cancelled',
+                ),
+            )
+            return
+        }
         gistsyncform.load()
 
         try {
@@ -231,14 +264,17 @@ async function toggleSyncSettingsOption(local?: Local): Promise<void> {
             document.getElementById('url-sync')?.classList.remove('shown')
             document.getElementById('disabled-sync')?.classList.remove('shown')
 
-            const isValid = await isGistTokenValid(gistToken)
+            const allowed = await hasDataCollectionPermission('authenticationInfo')
+            if (allowed) {
+                const isValid = await isGistTokenValid(gistToken)
 
-            if (isValid) {
-                bGistdown?.removeAttribute('disabled')
-                bGistup?.removeAttribute('disabled')
+                if (isValid) {
+                    bGistdown?.removeAttribute('disabled')
+                    bGistup?.removeAttribute('disabled')
+                }
+
+                setGistStatus(gistToken, gistId)
             }
-
-            setGistStatus(gistToken, gistId)
 
             break
         }

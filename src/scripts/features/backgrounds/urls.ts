@@ -1,6 +1,7 @@
-import { applyBackground, removeBackgrounds } from './index.ts'
+import { applyBackground } from './index.ts'
+import { getBuiltinDaylightList } from './builtin.ts'
+import { daylightPeriod, needsChange } from '../../shared/time.ts'
 import { stringMaxSize } from '../../shared/generic.ts'
-import { needsChange } from '../../shared/time.ts'
 import { storage } from '../../storage.ts'
 import { showAddonToast } from '../../addons/addon-toast.ts'
 import { addonText } from '../../addons/addon-i18n.ts'
@@ -24,7 +25,14 @@ export function urlsCacheControl(backgrounds: Backgrounds, local: Local, needNew
     const urls = lastUsedValidUrls(local.backgroundUrls)
 
     if (urls.length === 0) {
-        removeBackgrounds()
+        const mediaWrapper = document.getElementById('background-media')
+        const wrapper = document.getElementById('background-wrapper')
+        const hasRenderedMedia = (mediaWrapper?.childElementCount ?? 0) > 0
+        const isSolidColor = wrapper?.getAttribute('data-type') === 'color'
+        if (!hasRenderedMedia && !isSolidColor) {
+            wrapper?.setAttribute('data-type', 'images')
+            applyBackground(getBuiltinDaylightList(daylightPeriod())[0])
+        }
         return
     }
 
@@ -168,16 +176,14 @@ export function toggleUrlsButton(storage: string, value: string): void {
     }
 }
 
-export function applyUrls(backgrounds: Backgrounds): void {
+export async function applyUrls(backgrounds: Backgrounds): Promise<void> {
     const editorValue = backgroundUrlsEditor.value
-    const backgroundUrls = buildBackgroundUrls(parseUrlList(editorValue), 'NONE')
-
-    globalUrlValue = backgrounds.urls = editorValue
-    storage.local.set({ backgroundUrls })
-    storage.sync.set({ backgrounds })
+    const candidateUrls = buildBackgroundUrls(parseUrlList(editorValue), 'NONE')
+    const local = await storage.local.get('backgroundUrls')
+    const prevBackgroundUrls = local.backgroundUrls
 
     toggleUrlsButton('osef', 'osef')
-    void checkUrlInfos(backgroundUrls, backgrounds)
+    await checkUrlInfos(candidateUrls, backgrounds, editorValue, prevBackgroundUrls)
 }
 
 export function parseUrlList(urls: string): string[] {
@@ -220,7 +226,12 @@ function probeImageLoad(url: string, timeoutMs = 6000): Promise<boolean> {
     })
 }
 
-async function checkUrlInfos(backgroundUrls: Local['backgroundUrls'], backgrounds: Backgrounds): Promise<void> {
+async function checkUrlInfos(
+    backgroundUrls: Local['backgroundUrls'],
+    backgrounds: Backgrounds,
+    editorValue: string,
+    prevBackgroundUrls?: Local['backgroundUrls'],
+): Promise<void> {
     const entries = Object.entries(backgroundUrls ?? {})
 
     for (const [url] of entries) {
@@ -236,11 +247,14 @@ async function checkUrlInfos(backgroundUrls: Local['backgroundUrls'], background
         backgroundUrls[url] = item
 
         highlightUrlsEditorLine(url, item.state)
-        storage.local.set({ backgroundUrls: backgroundUrls })
     }
 
     const validUrls = lastUsedValidUrls(backgroundUrls)
     if (validUrls.length > 0) {
+        globalUrlValue = backgrounds.urls = editorValue
+        storage.local.set({ backgroundUrls })
+        storage.sync.set({ backgrounds })
+
         const local = await storage.local.get()
         const wrapper = document.getElementById('background-wrapper')
         wrapper?.setAttribute('data-type', 'urls')
@@ -249,14 +263,24 @@ async function checkUrlInfos(backgroundUrls: Local['backgroundUrls'], background
         return
     }
 
-    if (entries.length > 0) {
-        showAddonToast(
-            addonText(
-                '无法加载自定义壁纸链接，请检查地址或网络',
-                'Could not load custom wallpaper URL — check address or network',
-            ),
-        )
+    if (entries.length === 0) {
+        globalUrlValue = backgrounds.urls = editorValue
+        storage.local.set({ backgroundUrls: {} })
+        storage.sync.set({ backgrounds })
+        return
     }
+
+    // All candidate URLs failed: keep previous backgroundUrls and rendered wallpaper intact
+    if (prevBackgroundUrls !== undefined) {
+        storage.local.set({ backgroundUrls: prevBackgroundUrls })
+    }
+    toggleUrlsButton(globalUrlValue, editorValue)
+    showAddonToast(
+        addonText(
+            '无法加载自定义壁纸链接，已保留原壁纸',
+            'Could not load custom wallpaper URL — kept previous wallpaper',
+        ),
+    )
 }
 
 async function getUrlInfos(item: string): Promise<UrlInfos> {

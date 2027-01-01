@@ -1610,8 +1610,8 @@ Deno.test('Wave 2: font CSS sanitization, serve MIME lookup, help-mode archive, 
     assertEquals(sanitizeFontWeight('700'), '700')
     assertEquals(sanitizeFontWeight('700;color:red'), '400')
 
-    // Should not throw or emit errors when #searchbar_options is absent
-    toggleWidgetInSettings([['searchbar', true], ['main', false]])
+    // Should not throw or emit errors when #notes_options / #main_options are absent
+    toggleWidgetInSettings([['notes', true], ['main', false]])
 
     const serveTs = await Deno.readTextFile(new URL('../../tasks/serve.ts', import.meta.url))
     assertEquals(serveTs.includes('`.${rawExt}`'), true)

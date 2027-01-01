@@ -1,4 +1,4 @@
-import { applyUrls, getUrlsAsCollection, initUrlsEditor, urlsCacheControl } from './urls.ts'
+import { applyUrls, getUrlsAsCollection, initUrlsEditor, lastUsedValidUrls, urlsCacheControl } from './urls.ts'
 import { getBuiltinDaylightList } from './builtin.ts'
 import { handleBackgroundActions, initBackgroundActionsEvents } from '../contextmenu.ts'
 import { toggleCredits, updateCredits } from './credits.ts'
@@ -90,7 +90,14 @@ export function backgroundsInit(sync: Sync, local: Local, init?: true): void {
     applyFilters(sync.backgrounds)
     applyTexture(sync.backgrounds.texture)
     handleBackgroundActions(sync.backgrounds)
-    document.getElementById('background-wrapper')?.setAttribute('data-type', sync.backgrounds.type)
+    const wrapper = document.getElementById('background-wrapper')
+    const hasValidUrls = sync.backgrounds.type === 'urls' && lastUsedValidUrls(local.backgroundUrls).length > 0
+    const keepPriorBg = sync.backgrounds.type === 'urls' && !hasValidUrls &&
+        (wrapper?.getAttribute('data-type') === 'color' ||
+            (document.getElementById('background-media')?.childElementCount ?? 0) > 0)
+    if (!keepPriorBg) {
+        wrapper?.setAttribute('data-type', sync.backgrounds.type)
+    }
 
     switch (sync.backgrounds.type) {
         case 'files': {

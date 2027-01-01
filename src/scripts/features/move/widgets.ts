@@ -79,7 +79,6 @@ export function toggleWidgetInSettings(states: [Widgets, boolean][]): void {
         notes: 'i_notes',
         quotes: 'i_quotes',
         pomodoro: 'i_pomodoro',
-        searchbar: 'i_sb',
     }
 
     for (const [widget, on] of states) {
@@ -116,7 +115,6 @@ export function toggleWidgetOnInterface(states: [Widgets, boolean][]): void {
         notes: 'notes_container',
         quotes: 'quotes_container',
         pomodoro: 'pomodoro_container',
-        searchbar: 'sb_container',
     }
 
     for (const [widget, on] of states) {

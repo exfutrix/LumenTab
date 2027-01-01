@@ -171,6 +171,7 @@ export async function fetchOpenMeteoForecast(
         description,
         feels_like: feels,
         icon_id: icon,
+        weather_code: code,
         sunrise,
         sunset,
         temp,

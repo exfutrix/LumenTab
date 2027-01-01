@@ -202,16 +202,6 @@
                     <span class="trn">Edit notes settings</span>
                 </button>
 
-                <button
-                    data-action="openTheseSettings"
-                    data-attribute="searchbar_title"
-                >
-                    <svg class="contextmenu-icon" aria-hidden="true">
-                        <use href="src/assets/interface/contextmenu-sprites.svg#contextmenu-searchbar"></use>
-                    </svg>
-                    <span class="trn">Edit search bar settings</span>
-                </button>
-
                 <!-- to be added when new move elem is done -->
                 <!-- <button
                     data-action="openTheseSettings"
@@ -353,130 +343,6 @@
                         <span class="trn">Next background</span>
                     </button>
                 </div>
-            </div>
-
-            <div id="searchbar-actions">
-                <h4 class="trn">Choose search engine</h4>
-
-                <button
-                    data-action="switch-engine"
-                    data-engine="default"
-                >
-                    <svg class="contextmenu-icon" aria-hidden="true">
-                        <use href="src/assets/interface/contextmenu-sprites.svg#contextmenu-checkmark"></use>
-                    </svg>
-                    <span class="trn">Default</span>
-                </button>
-
-                <button
-                    data-action="switch-engine"
-                    data-engine="google"
-                >
-                    <svg class="contextmenu-icon" aria-hidden="true">
-                        <use href="src/assets/interface/contextmenu-sprites.svg#contextmenu-checkmark"></use>
-                    </svg>
-                    <span class="trn">Google</span>
-                </button>
-
-                <button
-                    data-action="switch-engine"
-                    data-engine="ddg"
-                >
-                    <svg class="contextmenu-icon" aria-hidden="true">
-                        <use href="src/assets/interface/contextmenu-sprites.svg#contextmenu-checkmark"></use>
-                    </svg>
-                    <span class="trn">DuckDuckGo</span>
-                </button>
-
-                <button
-                    data-action="switch-engine"
-                    data-engine="startpage"
-                >
-                    <svg class="contextmenu-icon" aria-hidden="true">
-                        <use href="src/assets/interface/contextmenu-sprites.svg#contextmenu-checkmark"></use>
-                    </svg>
-                    <span class="trn">Startpage</span>
-                </button>
-
-                <button
-                    data-action="switch-engine"
-                    data-engine="qwant"
-                >
-                    <svg class="contextmenu-icon" aria-hidden="true">
-                        <use href="src/assets/interface/contextmenu-sprites.svg#contextmenu-checkmark"></use>
-                    </svg>
-                    <span class="trn">Qwant</span>
-                </button>
-
-                <button
-                    data-action="switch-engine"
-                    data-engine="yahoo"
-                >
-                    <svg class="contextmenu-icon" aria-hidden="true">
-                        <use href="src/assets/interface/contextmenu-sprites.svg#contextmenu-checkmark"></use>
-                    </svg>
-                    <span class="trn">Yahoo</span>
-                </button>
-
-                <button
-                    data-action="switch-engine"
-                    data-engine="bing"
-                >
-                    <svg class="contextmenu-icon" aria-hidden="true">
-                        <use href="src/assets/interface/contextmenu-sprites.svg#contextmenu-checkmark"></use>
-                    </svg>
-                    <span class="trn">Bing</span>
-                </button>
-
-                <button
-                    data-action="switch-engine"
-                    data-engine="brave"
-                >
-                    <svg class="contextmenu-icon" aria-hidden="true">
-                        <use href="src/assets/interface/contextmenu-sprites.svg#contextmenu-checkmark"></use>
-                    </svg>
-                    <span class="trn">Brave</span>
-                </button>
-
-                <button
-                    data-action="switch-engine"
-                    data-engine="ecosia"
-                >
-                    <svg class="contextmenu-icon" aria-hidden="true">
-                        <use href="src/assets/interface/contextmenu-sprites.svg#contextmenu-checkmark"></use>
-                    </svg>
-                    <span class="trn">Ecosia</span>
-                </button>
-
-                <button
-                    data-action="switch-engine"
-                    data-engine="lilo"
-                >
-                    <svg class="contextmenu-icon" aria-hidden="true">
-                        <use href="src/assets/interface/contextmenu-sprites.svg#contextmenu-checkmark"></use>
-                    </svg>
-                    <span class="trn">Lilo</span>
-                </button>
-
-                <button
-                    data-action="switch-engine"
-                    data-engine="baidu"
-                >
-                    <svg class="contextmenu-icon" aria-hidden="true">
-                        <use href="src/assets/interface/contextmenu-sprites.svg#contextmenu-checkmark"></use>
-                    </svg>
-                    <span class="trn">Baidu</span>
-                </button>
-
-                <button
-                    data-action="switch-engine"
-                    data-engine="custom"
-                >
-                    <svg class="contextmenu-icon" aria-hidden="true">
-                        <use href="src/assets/interface/contextmenu-sprites.svg#contextmenu-checkmark"></use>
-                    </svg>
-                    <span class="trn">Custom</span>
-                </button>
             </div>
         </dialog>
 
@@ -651,36 +517,6 @@
             </div>
 
             <div id="notes_container" class="hidden"></div>
-
-            <form id="sb_container" class="hidden">
-                <div id="searchbar-wrapper">
-                    <input
-                        id="searchbar"
-                        type="text"
-                        name="searchbar"
-                        autocomplete="off"
-                        spellcheck="false"
-                        aria-label="Search bar"
-                    />
-
-                    <div id="sb-buttons">
-                        <button id="sb_empty" title="Empty search" type="button" disabled>✕</button>
-
-                        <hr />
-
-                        <button id="sb_submit" title="Submit search" type="submit" disabled>
-                            <svg class="default-search-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-                                <path
-                                    fill="currentColor"
-                                    d="M495 466 385 356a209 209 0 0 0-14-283 209 209 0 0 0-298 0 209 209 0 0 0 0 298 210 210 0 0 0 283 14l110 110a20 20 0 1 0 29-29zM102 342a169 169 0 0 1 0-240 169 169 0 0 1 240 0 169 169 0 0 1 0 240 169 169 0 0 1-240 0z"
-                                />
-                            </svg>
-                        </button>
-                    </div>
-                </div>
-
-                <ul id="sb-suggestions"></ul>
-            </form>
 
             <div id="pomodoro_container" class="hidden">
                 <fieldset id="pmdr_modes" class="glass">

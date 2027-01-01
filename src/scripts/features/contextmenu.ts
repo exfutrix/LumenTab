@@ -5,14 +5,12 @@ import { debounce } from '../utils/debounce.ts'
 import { onclickdown } from 'clickdown/mod'
 import { backgroundUpdate, toggleMuteStatus } from './backgrounds/index.ts'
 import { quotes } from './quotes.ts'
-import { searchbar } from './searchbar.ts'
 import { turnRefreshButton } from '../shared/dom.ts'
 import { isSafeHttpUrl } from '../shared/generic.ts'
 import { showAddonToast } from '../addons/addon-toast.ts'
 import { addonText } from '../addons/addon-i18n.ts'
 import { storage } from '../storage.ts'
 import type { Backgrounds } from '../../types/sync.ts'
-import type { SearchEngines } from '../../types/shared.ts'
 
 interface EventLocation {
     widgets: {
@@ -21,7 +19,6 @@ interface EventLocation {
         main: boolean
         quotes: boolean
         pomodoro: boolean
-        searchbar: boolean
         notes: boolean
     }
     interface: boolean
@@ -49,10 +46,6 @@ const sectionMatching: Record<string, Section> = {
         section: '#pomodoro_container',
         scrollto: 'pomodoro_title',
     },
-    searchbar: {
-        section: '#sb_container',
-        scrollto: 'searchbar_title',
-    },
     notes: {
         section: '#notes_container',
         scrollto: 'notes_title',
@@ -61,7 +54,6 @@ const sectionMatching: Record<string, Section> = {
 
 const mainInterface = document.getElementById('interface') as HTMLDivElement
 const domdialog = document.getElementById('contextmenu') as HTMLDialogElement
-const searchBarActions = domdialog?.querySelector('#searchbar-actions')
 
 let eventLocation: EventLocation
 
@@ -83,8 +75,6 @@ export function openContextMenu(event: Event): void {
             main: !!target.closest(sectionMatching.main.section),
             quotes: !!target.closest(sectionMatching.quotes.section),
             pomodoro: !!target.closest(sectionMatching.pomodoro.section),
-            // allows context menu on whole search bar except input (to allow for native paste)
-            searchbar: !!target.closest(sectionMatching.searchbar.section) && !target.closest('#searchbar'),
             notes: !!target.closest(sectionMatching.notes.section),
         },
         interface: target.matches('main#interface') || target.matches('body'),
@@ -104,7 +94,7 @@ export function openContextMenu(event: Event): void {
     // hides/resets content from previous context menu
     for (
         const node of domdialog.querySelectorAll(
-            'label, button, hr, #background-actions, input, #pomodoro-info, #searchbar-actions',
+            'label, button, hr, #background-actions, input, #pomodoro-info',
         )
     ) {
         node.classList.remove('on')
@@ -136,10 +126,6 @@ export function openContextMenu(event: Event): void {
 
     if (eventLocation.widgets.quotes) {
         showTheseElements('#b_interface-quotes-refresh')
-    }
-
-    if (eventLocation.widgets.searchbar) {
-        showTheseElements('#searchbar-actions')
     }
 
     if (clickedOnWidgets) {
@@ -359,22 +345,6 @@ function handleContextMenuEvents(): void {
     })
 
     // for backgrounds buttons, see handleBackgroundActions()
-}
-
-export function initSearchBarActionsEvents(): void {
-    searchBarActions?.querySelectorAll<HTMLButtonElement>('button').forEach(function (btn): void {
-        onclickdown(btn, () => {
-            searchbar(undefined, { engine: btn.dataset.engine })
-        })
-    })
-}
-
-export function handleSearchBarActions(searchEngine: SearchEngines | undefined): void {
-    // for each switch engine button
-    searchBarActions?.querySelectorAll<HTMLButtonElement>('button').forEach((button) => {
-        button.classList.toggle('selected', button.dataset.engine === searchEngine)
-        closeContextMenu()
-    })
 }
 
 export function handleBackgroundActions(backgrounds: Backgrounds): void {

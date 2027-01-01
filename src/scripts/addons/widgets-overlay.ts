@@ -66,12 +66,11 @@ export function resolveLauncherKey(input: LauncherKeyInput): LauncherKeyResult {
     return null
 }
 
-const OVERLAY_WIDGETS = new Set(['notes', 'quotes', 'pomodoro', 'searchbar'])
+const OVERLAY_WIDGETS = new Set(['notes', 'quotes', 'pomodoro'])
 
 const notesContainer = document.getElementById('notes_container')
 const quotesContainer = document.getElementById('quotes_container')
 const pomodoroContainer = document.getElementById('pomodoro_container')
-const searchContainer = document.getElementById('sb_container')
 
 const POMODORO_FADE_MS = 220
 
@@ -373,7 +372,7 @@ function watchWidgetState(): void {
         queuePopupLayout()
     })
 
-    for (const node of [notesContainer, quotesContainer, pomodoroContainer, searchContainer]) {
+    for (const node of [notesContainer, quotesContainer, pomodoroContainer]) {
         if (node) {
             observer.observe(node, { attributes: true, attributeFilter: ['class'] })
         }

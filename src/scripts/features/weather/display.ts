@@ -2,6 +2,7 @@ import { isSafeHttpUrl } from '../../shared/generic.ts'
 import { minutator, suntime, userDate } from '../../shared/time.ts'
 import { getLang, tradThis } from '../../utils/translations.ts'
 import { getSunsetHour } from './index.ts'
+import { mapWmoCodeToWeather } from './open-meteo.ts'
 
 import type { LastWeather } from '../../../types/local.ts'
 import type { Weather } from '../../../types/sync.ts'
@@ -193,10 +194,17 @@ export function displayWeather(data: Weather, lastWeather: LastWeather): void {
     const weatherdom = document.getElementById('weather')
     const unit = data.unit
     const unitSymbol = getUnitSymbol(unit)
+    if (lastWeather.sunrise > 0 && lastWeather.sunset > 0) {
+        suntime(lastWeather.sunrise, lastWeather.sunset)
+    }
+
     const date = userDate()
     const forecastDay: 'today' | 'tomorrow' = date.getHours() > getSunsetHour() ? 'tomorrow' : 'today'
+    const rawDescription = typeof lastWeather.weather_code === 'number'
+        ? mapWmoCodeToWeather(lastWeather.weather_code, lang).description
+        : (lastWeather.description ?? '')
     const parts = formatWeatherCompactParts({
-        description: lastWeather.description ?? '',
+        description: rawDescription,
         temp: lastWeather.temp,
         feelsLike: lastWeather.feels_like,
         forecastedHigh: lastWeather.forecasted_high,
@@ -205,7 +213,10 @@ export function displayWeather(data: Weather, lastWeather: LastWeather): void {
         lang,
     })
 
-    weatherdom?.classList.remove('is-offline')
+    weatherdom?.classList.remove('is-offline', 'is-needs-city')
+    if (weatherdom) {
+        weatherdom.style.removeProperty('cursor')
+    }
 
     const handleDescription = () => {
         if (currentDesc && currentTemp && dotContainer && tempContainer) {

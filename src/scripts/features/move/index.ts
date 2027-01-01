@@ -238,7 +238,6 @@ function layoutChange(data: Sync, column: string): void {
         ['notes', widgetsInGrid.includes('notes')],
         ['quotes', widgetsInGrid.includes('quotes')],
         ['pomodoro', widgetsInGrid.includes('pomodoro')],
-        ['searchbar', widgetsInGrid.includes('searchbar')],
         ['quicklinks', widgetsInGrid.includes('quicklinks')],
     ]
 
@@ -307,7 +306,6 @@ function layoutReset(data: Sync): void {
         main: undefined,
         time: undefined,
         notes: undefined,
-        searchbar: undefined,
         quotes: undefined,
         pomodoro: undefined,
     })

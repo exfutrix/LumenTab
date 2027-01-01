@@ -1,114 +1,49 @@
 import { assertEquals } from '@std/assert'
 import '../init.ts'
 
-document.body.innerHTML = `
-    <main id="interface"></main>
-    <dialog id="contextmenu"></dialog>
-    <button id="b_interface-quotes-refresh"></button>
-    <form id="sb_container">
-        <input id="searchbar" />
-    </form>
-`
+const { validateSearchTemplate } = await import('../../src/scripts/features/searchbar.ts')
+const { resolveFallbackSearch } = await import('../../src/scripts/addons/spotlight.ts')
 
-const { searchbar } = await import('../../src/scripts/features/searchbar.ts')
-
-searchbar()
-
-Deno.test({
-    name: 'Search opens results in a new tab without an opener',
-    sanitizeOps: false,
-    sanitizeResources: false,
-    fn: () => {
-        assertEquals(submitSearch('bonjourr', true), [
-            ['https://duckduckgo.com/?q=bonjourr', '_blank', 'noopener'],
-        ])
-    },
+Deno.test('Spotlight fallback search uses configured engine URL', () => {
+    const res = resolveFallbackSearch('lumentab', { engine: 'ddg', newtab: true }, false)
+    assertEquals(res.url, 'https://duckduckgo.com/?q=lumentab')
+    assertEquals(res.useBrowserSearch, undefined)
 })
 
-Deno.test({
-    name: 'Search opens results in the current tab without new-tab features',
-    sanitizeOps: false,
-    sanitizeResources: false,
-    fn: () => {
-        assertEquals(submitSearch('bonjourr', false), [
-            ['https://duckduckgo.com/?q=bonjourr', '_self'],
-        ])
-    },
+Deno.test('Spotlight fallback search encodes query parameters safely', () => {
+    const res = resolveFallbackSearch('a & b', { engine: 'bing' }, false)
+    assertEquals(res.url, 'https://www.bing.com/search?q=a%20%26%20b')
 })
 
-Deno.test({
-    name: 'Search opens bare domains in a new tab without an opener',
-    sanitizeOps: false,
-    sanitizeResources: false,
-    fn: () => {
-        assertEquals(submitSearch('example.com', true), [
-            ['https://example.com', '_blank', 'noopener'],
-        ])
-    },
+Deno.test('Spotlight fallback search uses browser default API when granted', () => {
+    const res = resolveFallbackSearch('hello', { engine: 'default' }, true)
+    assertEquals(res.useBrowserSearch, true)
+    assertEquals(res.url, undefined)
 })
 
-Deno.test({
-    name: 'Search does not open a page for empty input',
-    sanitizeOps: false,
-    sanitizeResources: false,
-    fn: () => {
-        assertEquals(submitSearch('', true), [])
-    },
+Deno.test('Spotlight default engine falls back to Google when search permission is missing', () => {
+    const res = resolveFallbackSearch('lumentab', { engine: 'default' }, false)
+    assertEquals(res.url, 'https://www.google.com/search?q=lumentab')
+    assertEquals(res.useBrowserSearch, undefined)
 })
 
-Deno.test({
-    name: 'Search default engine falls back to Google without throwing when search permission is missing',
-    sanitizeOps: false,
-    sanitizeResources: false,
-    fn: () => {
-        assertEquals(submitSearchWithEngine('lumentab', true, 'default'), [
-            ['https://www.google.com/search?q=lumentab', '_blank', 'noopener'],
-        ])
-    },
+Deno.test('Spotlight custom engine accepts valid http(s) %s templates', () => {
+    assertEquals(validateSearchTemplate('https://example.com/search?q=%s'), {
+        ok: true,
+        value: 'https://example.com/search?q=%s',
+    })
+    const res = resolveFallbackSearch('deno', { engine: 'custom', request: 'https://example.com/search?q=%s' }, false)
+    assertEquals(res.url, 'https://example.com/search?q=deno')
 })
 
-Deno.test({
-    name: 'Search blocks unsafe custom javascript: template URLs',
-    sanitizeOps: false,
-    sanitizeResources: false,
-    fn: () => {
-        assertEquals(submitSearchWithEngine('hello', true, 'custom', 'javascript:%s'), [])
-        assertEquals(submitSearchWithEngine('hello', true, 'custom', 'data:text/html,%s'), [])
-    },
+Deno.test('Search template validator and Spotlight block unsafe javascript: and data: templates', () => {
+    assertEquals(validateSearchTemplate('javascript:%s').ok, false)
+    assertEquals(validateSearchTemplate('data:text/html,%s').ok, false)
+    assertEquals(validateSearchTemplate('https://example.com/no-placeholder').ok, false)
+    assertEquals(validateSearchTemplate('https://example.com/?q=a %s').ok, false)
+
+    const jsRes = resolveFallbackSearch('hello', { engine: 'custom', request: 'javascript:%s' }, false)
+    assertEquals(jsRes.url, 'https://www.google.com/search?q=hello')
+    const dataRes = resolveFallbackSearch('hello', { engine: 'custom', request: 'data:text/html,%s' }, false)
+    assertEquals(dataRes.url, 'https://www.google.com/search?q=hello')
 })
-
-/*
- * Functions
- */
-
-function submitSearch(value: string, newtab: boolean): unknown[][] {
-    return submitSearchWithEngine(value, newtab, 'ddg')
-}
-
-function submitSearchWithEngine(value: string, newtab: boolean, engine: string, request?: string): unknown[][] {
-    const container = document.getElementById('sb_container') as HTMLFormElement
-    const input = document.getElementById('searchbar') as HTMLInputElement
-    const calls: unknown[][] = []
-    const originalOpen = globalThis.open
-
-    container.dataset.engine = engine
-    container.dataset.newtab = newtab.toString()
-    if (request !== undefined) {
-        container.dataset.request = request
-    } else {
-        delete container.dataset.request
-    }
-    input.value = value
-    globalThis.open = ((...args: unknown[]) => {
-        calls.push(args)
-        return null
-    }) as typeof globalThis.open
-
-    try {
-        container.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
-    } finally {
-        globalThis.open = originalOpen
-    }
-
-    return calls
-}

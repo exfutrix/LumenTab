@@ -42,6 +42,7 @@ export interface LastWeather {
     sunrise: number
     sunset: number
     icon_id: string
+    weather_code?: number
     description: string
     timestamp: number
     link: string
