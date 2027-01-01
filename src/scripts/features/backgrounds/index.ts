@@ -457,7 +457,17 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
         return
     }
 
-    if (list.length > 1) {
+    if (backgrounds.type === 'images' && list.length <= 2) {
+        // Built-in set is finite: rebuild the rotation instead of getting stuck on the last item
+        const full = getBuiltinDaylightList(daylightPeriod())
+        const key = (img?: BackgroundImage | BackgroundVideo) => (img as BackgroundImage | undefined)?.urls?.full
+        const currentIdx = full.findIndex((img) => key(img) === key(list[0]))
+        const nextIdx = list.length > 1
+            ? full.findIndex((img) => key(img) === key(list[1]))
+            : (currentIdx + 1) % full.length
+        const start = nextIdx >= 0 ? nextIdx : 0
+        list = [...full.slice(start), ...full.slice(0, start)]
+    } else if (list.length > 1) {
         list.shift()
     }
 

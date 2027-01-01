@@ -27,6 +27,7 @@ interface OpenMeteoForecastJson {
         weather_code?: number
         is_day?: number
     }
+    utc_offset_seconds?: number
     daily?: {
         time?: string[]
         temperature_2m_max?: number[]
@@ -150,8 +151,15 @@ export async function fetchOpenMeteoForecast(
 
     const sunriseRaw = json.daily?.sunrise?.[0]
     const sunsetRaw = json.daily?.sunset?.[0]
-    const sunrise = sunriseRaw ? new Date(sunriseRaw).getTime() : 0
-    const sunset = sunsetRaw ? new Date(sunsetRaw).getTime() : 0
+    // Open-Meteo returns city-local wall time without zone; convert to real instants
+    // so day/night is judged against the viewer's clock, not misread as browser-local time.
+    const offsetMs = (json.utc_offset_seconds ?? 0) * 1000
+    const toInstant = (raw?: string) => {
+        const ms = raw ? Date.parse(`${raw}:00Z`) - offsetMs : 0
+        return Number.isFinite(ms) ? ms : 0
+    }
+    const sunrise = toInstant(sunriseRaw)
+    const sunset = toInstant(sunsetRaw)
     if (sunrise > 0 && sunset > 0) {
         suntime(sunrise, sunset)
     }
