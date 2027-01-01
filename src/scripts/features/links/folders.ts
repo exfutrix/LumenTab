@@ -1,6 +1,7 @@
 import { getLiFromEvent, getLinksInFolder } from './helpers.ts'
 import { initblocks } from './index.ts'
 
+import { isSafeHttpUrl } from '../../shared/generic.ts'
 import { transitioner } from '../../utils/transitioner.ts'
 import { tradThis } from '../../utils/translations.ts'
 import { storage } from '../../storage.ts'
@@ -125,7 +126,9 @@ function openAllLinks(data: Sync, li: HTMLLIElement): void {
     const linksInFolder = getLinksInFolder(data, li.id)
 
     for (const link of linksInFolder) {
-        globalThis.open(link.url, '_blank')?.focus()
+        if (isSafeHttpUrl(link.url)) {
+            globalThis.open(link.url, '_blank', 'noopener,noreferrer')?.focus()
+        }
     }
 
     globalThis.open(globalThis.location.href, '_blank')?.focus()

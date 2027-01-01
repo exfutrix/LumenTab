@@ -1,3 +1,4 @@
+import { isSafeHttpUrl } from '../../shared/generic.ts'
 import { minutator, suntime, userDate } from '../../shared/time.ts'
 import { getLang, tradThis } from '../../utils/translations.ts'
 import { getSunsetHour } from './index.ts'
@@ -280,7 +281,12 @@ export function displayWeather(data: Weather, lastWeather: LastWeather): void {
         }
 
         if ((data.moreinfo || '') in urLs) {
-            weatherdom?.setAttribute('href', urLs[data.moreinfo as keyof typeof urLs])
+            const href = urLs[data.moreinfo as keyof typeof urLs]
+            if (isSafeHttpUrl(href)) {
+                weatherdom?.setAttribute('href', href)
+            } else {
+                weatherdom?.removeAttribute('href')
+            }
         }
     }
 

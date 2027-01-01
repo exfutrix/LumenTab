@@ -42,13 +42,18 @@
                 "default": "Alt+Q",
                 "mac": "Alt+Q"
             },
-            "description": "Open a focused LumenTab tab with Spotlight"
+            "description": "Open a pure-wallpaper LumenTab tab"
         }
     },
     "browser_specific_settings": {
         "gecko": {
             "id": "lumentab@exfutrix.github.io",
-            "strict_min_version": "109.0"
+            "strict_min_version": "140.0",
+            "data_collection_permissions": {
+                "required": [
+                    "none"
+                ]
+            }
         }
     }
 }

@@ -1,5 +1,5 @@
 import { removeLinkgroupDuplicates, removeWorldClocksDuplicate, toggleMoveWidgets } from './filters.ts'
-import { CURRENT_VERSION, PLATFORM } from '../defaults.ts'
+import { CURRENT_VERSION, PLATFORM, SYNC_DEFAULT } from '../defaults.ts'
 import { filterByVersion } from './versions.ts'
 import { deepmergeAll } from '@victr/deepmerge'
 import { toSemVer } from '../utils/semver.ts'
@@ -49,22 +49,32 @@ export function filterData(from: 'update' | 'import', current: Sync, target?: Pa
 
     if (from === 'import') {
         // Prepare imported data compatibility
-        const importVersion = isLumenTabExportData(newtarget) ? toSemVer(CURRENT_VERSION) : toSemVer(undefined)
+        const isLumenTabBackup = isLumenTabExportData(newtarget)
+        const isFullBackup = isLumenTabBackup ||
+            ('about' in newtarget && ('linkgroups' in newtarget || 'backgrounds' in newtarget))
+        const importVersion = isLumenTabBackup ? toSemVer(CURRENT_VERSION) : toSemVer(undefined)
         newtarget = filterByVersion(newtarget, importVersion)
 
-        // Detect if merging between settings is needed
-        const currentKeyAmount = Object.keys(newcurrent).length
-        const targetKeyAmount = Object.keys(newtarget).length
-        const needMerging = targetKeyAmount !== currentKeyAmount
-
-        if (needMerging) {
-            newcurrent = deepmergeAll(newcurrent, newtarget) as Sync
-
-            // After merge only
+        if (isFullBackup) {
+            const base = structuredClone(SYNC_DEFAULT)
+            newcurrent = deepmergeAll(base, newtarget) as Sync
             newcurrent = removeWorldClocksDuplicate(newcurrent, newtarget)
             newcurrent = toggleMoveWidgets(newcurrent, newtarget)
         } else {
-            newcurrent = newtarget as Sync
+            // Detect if merging between settings is needed
+            const currentKeyAmount = Object.keys(newcurrent).length
+            const targetKeyAmount = Object.keys(newtarget).length
+            const needMerging = targetKeyAmount !== currentKeyAmount
+
+            if (needMerging) {
+                newcurrent = deepmergeAll(newcurrent, newtarget) as Sync
+
+                // After merge only
+                newcurrent = removeWorldClocksDuplicate(newcurrent, newtarget)
+                newcurrent = toggleMoveWidgets(newcurrent, newtarget)
+            } else {
+                newcurrent = newtarget as Sync
+            }
         }
 
         if (newcurrent.linkgroups) {

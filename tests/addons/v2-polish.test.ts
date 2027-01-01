@@ -43,6 +43,10 @@ import {
 } from '../../src/scripts/addons/group-switch.ts'
 import { formatWeatherCompactParts, localizeWeatherDescription } from '../../src/scripts/features/weather/display.ts'
 import { formatAutoDate } from '../../src/scripts/features/clock/date.ts'
+import { isSafeHttpUrl, sanitizeHttpUrl } from '../../src/scripts/shared/generic.ts'
+import { validateLink } from '../../src/scripts/features/links/index.ts'
+import { stripLocalOnlySyncKeys, verifyDataAsSync } from '../../src/scripts/storage.ts'
+import { mergeEventDebounce } from '../../src/scripts/utils/debounce.ts'
 import { resolveInitialHide } from '../../src/scripts/features/hide.ts'
 import { formatRangeValueForId, SKIP_RANGE_VAL_IDS } from '../../src/scripts/addons/settings-panel.ts'
 import {
@@ -1434,4 +1438,139 @@ Deno.test('Spotlight frecency reset clears recorded entries and reports count', 
     assertEquals(Object.keys(readAddonConfig().spotlight.frecency).length, 0)
     assertEquals(clearSpotlightFrecency(), 0)
     resetAddonConfig()
+})
+
+Deno.test('Wave 1: store manifests, 132-char locale descriptions, and build favicon paths comply with all 3 stores', async () => {
+    for (const target of ['chrome', 'edge', 'firefox']) {
+        const raw = await Deno.readTextFile(new URL(`../../src/manifests/${target}.json`, import.meta.url))
+        const manifest = JSON.parse(raw)
+        assertEquals(manifest.permissions, ['storage'], `${target} default permissions must stay strictly ["storage"]`)
+        assertEquals('host_permissions' in manifest, false, `${target} must not declare host_permissions`)
+        assertEquals('content_scripts' in manifest, false, `${target} must not declare content_scripts`)
+        assertEquals(manifest.action?.default_title, '__MSG_extensionName__', `${target} must use action.default_title`)
+        assertEquals('title' in (manifest.action ?? {}), false, `${target} must not use invalid action.title`)
+        assertEquals(typeof manifest.homepage_url, 'string', `${target} must declare homepage_url`)
+        assertEquals(
+            manifest.commands?.['open-spotlight-tab']?.description,
+            'Open a pure-wallpaper LumenTab tab',
+            `${target} Alt+Q description must match pure-wallpaper behavior`,
+        )
+
+        if (target === 'firefox') {
+            const gecko = manifest.browser_specific_settings?.gecko
+            assertEquals(gecko?.data_collection_permissions?.required, ['none'])
+            assertEquals(Number.parseFloat(gecko?.strict_min_version ?? '0') >= 140, true)
+        }
+    }
+
+    const localesDir = new URL('../../_locales/', import.meta.url)
+    for await (const entry of Deno.readDir(localesDir)) {
+        if (!entry.isDirectory) continue
+        const msgRaw = await Deno.readTextFile(new URL(`${entry.name}/messages.json`, localesDir))
+        const msg = JSON.parse(msgRaw)
+        const desc: string = msg.extensionDesc?.message ?? ''
+        const name: string = msg.extensionName?.message ?? ''
+        assertEquals(name.includes('LumenTab'), true, `${entry.name} extensionName must be LumenTab`)
+        assertEquals(desc.length <= 132, true, `${entry.name} extensionDesc length ${desc.length} exceeds 132`)
+    }
+
+    const buildTs = await Deno.readTextFile(new URL('../../tasks/build.ts', import.meta.url))
+    assertEquals(buildTs.includes('/src/assets/favicons/favicon.ico'), true)
+    assertEquals(buildTs.includes('src/assets/favicons/apple-touch-icon.png'), true)
+    assertEquals((await Deno.stat(new URL('../../src/assets/favicons/favicon.ico', import.meta.url))).isFile, true)
+    assertEquals(
+        (await Deno.stat(new URL('../../src/assets/favicons/apple-touch-icon.png', import.meta.url))).isFile,
+        true,
+    )
+})
+
+Deno.test('Wave 1: URL validation, sync stripping, and debounce payload merge protect security and integrity', () => {
+    assertEquals(isSafeHttpUrl('https://github.com/exfutrix/LumenTab'), true)
+    assertEquals(isSafeHttpUrl('http://localhost:8000/'), true)
+    assertEquals(isSafeHttpUrl('javascript:alert(1)'), false)
+    assertEquals(isSafeHttpUrl('JAVASCRIPT:alert(1)'), false)
+    assertEquals(isSafeHttpUrl('data:text/html,<script>alert(1)</script>'), false)
+    assertEquals(isSafeHttpUrl('vbscript:msgbox(1)'), false)
+    assertEquals(isSafeHttpUrl('file:///etc/passwd'), false)
+    assertEquals(sanitizeHttpUrl('javascript:alert(1)', '#'), '#')
+    assertEquals(sanitizeHttpUrl('https://deno.com/', '#'), 'https://deno.com/')
+
+    assertEquals(validateLink('Bad', 'javascript:alert(1)').url, '#')
+    assertEquals(validateLink('BadData', 'data:text/html,hi').url, '#')
+    assertEquals(validateLink('Local', 'localhost:3000').url, 'http://localhost:3000')
+    assertEquals(validateLink('Site', 'example.com').url, 'https://example.com')
+
+    const original: Record<string, unknown> = { lang: 'zh-CN', lumentabAddons: { secret: 1 } }
+    const stripped = stripLocalOnlySyncKeys(original)
+    assertEquals('lumentabAddons' in stripped, false)
+    assertEquals('lumentabAddons' in original, true)
+    assertEquals(stripped.lang, 'zh-CN')
+
+    assertEquals(mergeEventDebounce({ pagewidth: 1400 }, { pagegap: 2 }), { pagewidth: 1400, pagegap: 2 })
+    assertEquals(mergeEventDebounce({ pagewidth: 1400, pagegap: 1 }, { pagegap: 2 }), { pagewidth: 1400, pagegap: 2 })
+})
+
+Deno.test('Wave 1: verifyDataAsSync fills nested backgrounds.texture and clock.size defaults for partial storage', () => {
+    const res = verifyDataAsSync({
+        backgrounds: { type: 'color', color: '#1b2638' } as never,
+        clock: { analog: false } as never,
+    })
+    assertEquals(res.backgrounds.type, 'color')
+    assertEquals(res.backgrounds.color, '#1b2638')
+    assertEquals(res.backgrounds.texture.type, 'none')
+    assertEquals(res.clock.analog, false)
+    assertEquals(res.clock.size, 1)
+})
+
+Deno.test('Wave 1: storage.type.change updates active storage type and strips lumentabAddons', async () => {
+    const prevChrome = (globalThis as Record<string, unknown>).chrome
+    const prevType = storage.type.get()
+    let capturedLocal: Record<string, unknown> | undefined
+    let capturedSync: Record<string, unknown> | undefined
+    ;(globalThis as Record<string, unknown>).chrome = {
+        storage: {
+            local: {
+                set: (obj: Record<string, unknown>) => {
+                    capturedLocal = obj
+                    return Promise.resolve()
+                },
+                remove: () => Promise.resolve(),
+            },
+            sync: {
+                set: (obj: Record<string, unknown>) => {
+                    capturedSync = obj
+                    return Promise.resolve()
+                },
+            },
+        },
+    }
+
+    try {
+        const sample = {
+            ...structuredClone(SYNC_DEFAULT),
+            lang: 'zh-CN' as const,
+            lumentabAddons: { version: 1, spotlight: { onboarded: true } },
+        }
+
+        storage.type.change('local', sample)
+        assertEquals(storage.type.get(), 'webext-local')
+        const localSyncStorage = capturedLocal?.syncStorage as Record<string, unknown> | undefined
+        assertEquals('lumentabAddons' in (localSyncStorage ?? {}), false)
+
+        storage.type.change('sync', sample)
+        assertEquals(storage.type.get(), 'webext-sync')
+        await new Promise((r) => setTimeout(r, 0))
+        assertEquals('lumentabAddons' in (capturedSync ?? {}), false)
+        assertEquals(capturedSync?.lang, 'zh-CN')
+    } finally {
+        if (prevChrome === undefined) {
+            delete (globalThis as Record<string, unknown>).chrome
+        } else {
+            ;(globalThis as Record<string, unknown>).chrome = prevChrome
+        }
+        // Reset closure state if running in shared test process
+        if (prevType === 'localstorage') {
+            storage.type.init()
+        }
+    }
 })

@@ -5,6 +5,7 @@
     "version": "1.0.0",
     "description": "__MSG_extensionDesc__",
     "author": "exfutrix (based on Bonjourr by Victor Azevedo and Tahoe Beetschen)",
+    "homepage_url": "https://github.com/exfutrix/LumenTab",
     "default_locale": "en",
     "icons": {
         "128": "src/assets/favicons/favicon-128x128.png"
@@ -13,7 +14,7 @@
         "newtab": "index.html"
     },
     "action": {
-        "title": "__MSG_extensionName__"
+        "default_title": "__MSG_extensionName__"
     },
     "offline_enabled": true,
     "background": {
@@ -34,7 +35,7 @@
                 "default": "Alt+Q",
                 "mac": "Alt+Q"
             },
-            "description": "Open a focused LumenTab tab with Spotlight"
+            "description": "Open a pure-wallpaper LumenTab tab"
         }
     }
 }

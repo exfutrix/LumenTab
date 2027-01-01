@@ -56,18 +56,48 @@ Deno.test({
     },
 })
 
+Deno.test({
+    name: 'Search default engine falls back to Google without throwing when search permission is missing',
+    sanitizeOps: false,
+    sanitizeResources: false,
+    fn: () => {
+        assertEquals(submitSearchWithEngine('lumentab', true, 'default'), [
+            ['https://www.google.com/search?q=lumentab', '_blank', 'noopener'],
+        ])
+    },
+})
+
+Deno.test({
+    name: 'Search blocks unsafe custom javascript: template URLs',
+    sanitizeOps: false,
+    sanitizeResources: false,
+    fn: () => {
+        assertEquals(submitSearchWithEngine('hello', true, 'custom', 'javascript:%s'), [])
+        assertEquals(submitSearchWithEngine('hello', true, 'custom', 'data:text/html,%s'), [])
+    },
+})
+
 /*
  * Functions
  */
 
 function submitSearch(value: string, newtab: boolean): unknown[][] {
+    return submitSearchWithEngine(value, newtab, 'ddg')
+}
+
+function submitSearchWithEngine(value: string, newtab: boolean, engine: string, request?: string): unknown[][] {
     const container = document.getElementById('sb_container') as HTMLFormElement
     const input = document.getElementById('searchbar') as HTMLInputElement
     const calls: unknown[][] = []
     const originalOpen = globalThis.open
 
-    container.dataset.engine = 'ddg'
+    container.dataset.engine = engine
     container.dataset.newtab = newtab.toString()
+    if (request !== undefined) {
+        container.dataset.request = request
+    } else {
+        delete container.dataset.request
+    }
     input.value = value
     globalThis.open = ((...args: unknown[]) => {
         calls.push(args)

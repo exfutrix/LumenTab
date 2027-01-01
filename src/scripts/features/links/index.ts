@@ -15,7 +15,7 @@ import {
     isTypingTarget,
 } from './helpers.ts'
 
-import { randomString, stringMaxSize } from '../../shared/generic.ts'
+import { isSafeHttpUrl, randomString, sanitizeHttpUrl, stringMaxSize } from '../../shared/generic.ts'
 import { displayInterface } from '../../shared/display.ts'
 import { getHTMLTemplate } from '../../shared/dom.ts'
 import { eventDebounce } from '../../utils/debounce.ts'
@@ -354,7 +354,7 @@ function createElem(link: LinkElem, openInNewtab: boolean, style: Sync['linkstyl
     }
 
     li.id = link._id
-    anchor.href = stringMaxSize(link.url, 4096)
+    anchor.href = sanitizeHttpUrl(link.url, '#')
     span.textContent = createTitle(link)
 
     if (style !== 'text') {
@@ -363,6 +363,7 @@ function createElem(link: LinkElem, openInNewtab: boolean, style: Sync['linkstyl
 
     if (openInNewtab) {
         anchor.target = '_blank'
+        anchor.rel = 'noopener noreferrer'
     }
 
     return li
@@ -526,16 +527,16 @@ export async function linksUpdate(update: LinksUpdate): Promise<void> {
         data = moveGroups(update.moveGroups, data)
     }
     if (update.moveToGroup) {
-        data = moveToGroup(update.moveToGroup, data)
+        data = await moveToGroup(update.moveToGroup, data)
     }
     if (update.moveToFolder) {
-        data = moveToFolder(update.moveToFolder, data)
+        data = await moveToFolder(update.moveToFolder, data)
     }
     if (update.concatFolders) {
         data = concatFolders(update.concatFolders, data)
     }
     if (update.moveOutFolder) {
-        data = moveOutFolder(update.moveOutFolder, data)
+        data = await moveOutFolder(update.moveOutFolder, data)
     }
     if (update.updateLink) {
         data = updateLink(update.updateLink, data)
@@ -784,12 +785,31 @@ function updateLink({ id, title, icon, url, file }: UpdateLink, data: Sync): Syn
         }
 
         if (url !== undefined) {
-            link.url = stringMaxSize(url, 4096)
-            if (urldom) {
-                urldom.href = link.url
-            }
-            if (titledom) {
-                titledom.textContent = createTitle(link)
+            const trimmed = stringMaxSize(url.trim(), 4096)
+            const hasExplicitScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)
+            const normalized = hasExplicitScheme
+                ? trimmed
+                : (trimmed.startsWith('localhost') || trimmed.startsWith('127.0.0.1'))
+                ? `http://${trimmed}`
+                : trimmed.length > 0
+                ? `https://${trimmed}`
+                : ''
+
+            if (!isSafeHttpUrl(normalized)) {
+                showAddonToast(
+                    addonText(
+                        '链接地址无效，仅支持 http:// 或 https:// 网址',
+                        'Invalid link URL — only http:// and https:// are allowed',
+                    ),
+                )
+            } else {
+                link.url = normalized
+                if (urldom) {
+                    urldom.href = link.url
+                }
+                if (titledom) {
+                    titledom.textContent = createTitle(link)
+                }
             }
         }
     }
@@ -830,7 +850,7 @@ function concatFolders({ target, source }: MoveToFolder, data: Sync): Sync {
     return data
 }
 
-function moveToFolder({ target, source }: MoveToFolder, data: Sync): Sync {
+async function moveToFolder({ target, source }: MoveToFolder, data: Sync): Promise<Sync> {
     const isSourceElem = typeof (data[source] as LinkElem)?.url === 'string'
     const isTargetFolder = (data[target] as LinkFolder)?.folder === true
 
@@ -838,14 +858,14 @@ function moveToFolder({ target, source }: MoveToFolder, data: Sync): Sync {
         const oldParent = String((data[source] as LinkElem).parent)
         ;(data[source] as LinkElem).parent = target
         ;(data[source] as LinkElem).order = Date.now()
-        data = removeEmptyFolders(data, [oldParent])
+        data = await removeEmptyFolders(data, [oldParent])
         initblocks(data)
     }
 
     return data
 }
 
-function moveOutFolder({ ids, group }: { ids: string[]; group: string }, data: Sync): Sync {
+async function moveOutFolder({ ids, group }: { ids: string[]; group: string }, data: Sync): Promise<Sync> {
     // Get the current links in the target group to determine the next order
     const linksInGroup = getLinksInGroup(data, group)
     const maxOrder = linksInGroup.length > 0 ? Math.max(...linksInGroup.map((link) => link.order)) : -1
@@ -858,13 +878,15 @@ function moveOutFolder({ ids, group }: { ids: string[]; group: string }, data: S
         ;(data[id] as Link).order = maxOrder + index + 1
     })
 
-    const correctdata = correctLinksOrder(removeEmptyFolders(data, oldParents))
+    const correctdata = correctLinksOrder(await removeEmptyFolders(data, oldParents))
     initblocks(correctdata)
     return correctdata
 }
 
 // Empty folders must not exist: deletes the ones that just lost their last link
-function removeEmptyFolders(data: Sync, folderIds: string[]): Sync {
+async function removeEmptyFolders(data: Sync, folderIds: string[], alreadyCleared = false): Promise<Sync> {
+    let removedAny = false
+
     for (const folderId of new Set(folderIds)) {
         const folder = data[folderId]
 
@@ -880,13 +902,17 @@ function removeEmptyFolders(data: Sync, folderIds: string[]): Sync {
 
         delete data[folderId]
         animateLinksRemove([folderId])
-        storage.sync.clear() // sync.set only adds keys, so the deleted folder is dropped by rewriting everything
+        removedAny = true
 
         // Folder is gone: leave its view so the next initblocks renders the tab
         if (openGroup) {
             openGroup.dataset.folder = ''
             openGroup.classList.remove('in-folder')
         }
+    }
+
+    if (removedAny && !alreadyCleared) {
+        await storage.sync.clear() // sync.set only adds keys, so deleted folders are dropped by rewriting everything
     }
 
     return data
@@ -923,7 +949,7 @@ async function deleteLinks(ids: string[], data: Sync): Promise<Sync> {
     const wasInFolder = document.querySelector('.link-group.in-folder') !== null
 
     await storage.sync.clear()
-    const correctdata = correctLinksOrder(removeEmptyFolders(data, parents))
+    const correctdata = correctLinksOrder(await removeEmptyFolders(data, parents, true))
     animateLinksRemove(ids)
 
     if (wasInFolder && document.querySelector('.link-group.in-folder') === null) {
@@ -942,7 +968,7 @@ function moveLinks(ids: string[], data: Sync): Sync {
     return data
 }
 
-function moveToGroup({ ids, target }: MoveToGroup, data: Sync): Sync {
+async function moveToGroup({ ids, target }: MoveToGroup, data: Sync): Promise<Sync> {
     const oldParents = ids.map((id) => String((data[id] as Link).parent))
 
     for (const id of ids) {
@@ -950,7 +976,7 @@ function moveToGroup({ ids, target }: MoveToGroup, data: Sync): Sync {
         ;(data[id] as Link).order = Date.now()
     }
 
-    const correctdata = correctLinksOrder(removeEmptyFolders(data, oldParents))
+    const correctdata = correctLinksOrder(await removeEmptyFolders(data, oldParents))
 
     initblocks(correctdata)
     return correctdata
@@ -1062,20 +1088,33 @@ function setRows(row: string): void {
 // Helpers
 
 export function validateLink(title: string, url: string, parent?: string): LinkElem {
-    const startsWithEither = (strs: string[]) => strs.some((str) => url.startsWith(str))
-    const sanitizedUrl = stringMaxSize(url, 4096)
+    const trimmed = stringMaxSize(url.trim(), 4096)
+    const lower = trimmed.toLowerCase()
+    const isConfig = lower.startsWith('about:') || lower.startsWith('chrome://') || lower.startsWith('edge://')
+    const isLocalhost = lower.startsWith('localhost') || lower.startsWith('127.0.0.1')
+    const hasExplicitScheme = /^[a-z][a-z0-9+.-]*:/.test(lower)
 
-    const isConfig = startsWithEither(['about:', 'chrome://', 'edge://'])
-    const noProtocol = !startsWithEither(['https://', 'http://'])
-    const isLocalhost = url.startsWith('localhost') || url.startsWith('127.0.0.1')
-    const prefix = isConfig ? '#' : isLocalhost ? 'http://' : noProtocol ? 'https://' : ''
+    let normalized = '#'
+    if (isConfig) {
+        normalized = `#${trimmed}`
+    } else if (isLocalhost) {
+        normalized = `http://${trimmed}`
+    } else if (hasExplicitScheme) {
+        normalized = isSafeHttpUrl(trimmed) ? trimmed : '#'
+    } else if (trimmed.length > 0) {
+        normalized = `https://${trimmed}`
+    }
+
+    if (!normalized.startsWith('#') && !isSafeHttpUrl(normalized)) {
+        normalized = '#'
+    }
 
     return {
         _id: `links${randomString(6)}`,
         parent,
         order: Date.now(), // big number
         title: stringMaxSize(title, 64),
-        url: prefix + sanitizedUrl,
+        url: normalized,
     }
 }
 

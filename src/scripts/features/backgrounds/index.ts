@@ -217,6 +217,7 @@ export async function backgroundUpdate(update: BackgroundUpdate): Promise<void> 
     // Textures
 
     if (update.texturecolor !== undefined) {
+        data.backgrounds.texture ??= { type: 'none' }
         data.backgrounds.texture.color = update.texturecolor
         propertiesUpdateDebounce({ texture: data.backgrounds.texture })
         colorInput('texture-color', update.texturecolor)
@@ -224,18 +225,21 @@ export async function backgroundUpdate(update: BackgroundUpdate): Promise<void> 
     }
 
     if (update.textureopacity !== undefined) {
+        data.backgrounds.texture ??= { type: 'none' }
         data.backgrounds.texture.opacity = Number.parseFloat(update.textureopacity)
         propertiesUpdateDebounce({ texture: data.backgrounds.texture })
         applyTexture(data.backgrounds.texture)
     }
 
     if (update.texturesize !== undefined) {
+        data.backgrounds.texture ??= { type: 'none' }
         data.backgrounds.texture.size = Number.parseInt(update.texturesize)
         propertiesUpdateDebounce({ texture: data.backgrounds.texture })
         applyTexture(data.backgrounds.texture)
     }
 
     if (isBackgroundTexture(update.texture)) {
+        data.backgrounds.texture ??= { type: 'none' }
         data.backgrounds.texture.type = update.texture
         storage.sync.set({ backgrounds: data.backgrounds })
         handleBackgroundOptions(data.backgrounds)
@@ -902,7 +906,7 @@ function applyFilters({ blur, bright, fadein }: Partial<Backgrounds>): void {
     }
 }
 
-function applyTexture(texture: Backgrounds['texture']): void {
+function applyTexture(texture: Backgrounds['texture'] = { type: 'none' }): void {
     const wrapper = document.getElementById('background-wrapper')
     const domtexture = document.getElementById('background-texture')
 
@@ -910,12 +914,14 @@ function applyTexture(texture: Backgrounds['texture']): void {
         return
     }
 
-    const ranges = TEXTURE_RANGES[texture.type]
-    const color = texture.color ?? ranges.color
-    const size = texture.size ?? ranges.size.value
-    const opacity = texture.opacity ?? ranges.opacity.value
+    const safeTexture = texture ?? { type: 'none' }
+    const textureType = safeTexture.type in TEXTURE_RANGES ? safeTexture.type : 'none'
+    const ranges = TEXTURE_RANGES[textureType]
+    const color = safeTexture.color ?? ranges.color
+    const size = safeTexture.size ?? ranges.size.value
+    const opacity = safeTexture.opacity ?? ranges.opacity.value
 
-    wrapper.dataset.texture = texture.type
+    wrapper.dataset.texture = textureType
     document.documentElement.style.setProperty('--texture-color', `${color}`)
     document.documentElement.style.setProperty('--texture-color-transparent', `${color}77`)
     document.documentElement.style.setProperty('--texture-opacity', `${opacity}`)
@@ -952,7 +958,9 @@ function handleBackgroundOptions(backgrounds: Backgrounds): void {
 }
 
 function handleTextureOptions(backgrounds: Backgrounds): void {
-    const hasTexture = backgrounds.texture.type !== 'none'
+    const texture = backgrounds.texture ?? { type: 'none' }
+    const textureType = texture.type in TEXTURE_RANGES ? texture.type : 'none'
+    const hasTexture = textureType !== 'none'
 
     document.getElementById('background-texture-options')?.classList.toggle('shown', hasTexture)
 
@@ -961,8 +969,8 @@ function handleTextureOptions(backgrounds: Backgrounds): void {
         const iSize = document.querySelector<HTMLInputElement>('#i_texture-size')
         const colorOption = document.querySelector<HTMLElement>('#background-texture-color-option')
 
-        const ranges = TEXTURE_RANGES[backgrounds.texture.type]
-        const { opacity, size } = backgrounds.texture
+        const ranges = TEXTURE_RANGES[textureType]
+        const { opacity, size } = texture
 
         // shows and hides texture color option
         colorOption?.classList.toggle('shown', ranges.color !== undefined)

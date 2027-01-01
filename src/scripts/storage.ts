@@ -81,18 +81,22 @@ function storageTypeFn(): StorageTypeReturn {
         return type
     }
 
-    function change(type: 'sync' | 'local', data: Sync): void {
+    function change(targetType: 'sync' | 'local', data: Sync): void {
         if (globalThis.chrome?.storage === undefined) {
             return
         }
 
-        if (type === 'local') {
-            chrome.storage.local.set({ syncStorage: data })
+        const safeData = stripLocalOnlySyncKeys(data as Record<string, unknown>)
+
+        if (targetType === 'local') {
+            type = 'webext-local'
+            chrome.storage.local.set({ syncStorage: safeData })
         }
 
-        if (type === 'sync') {
+        if (targetType === 'sync') {
+            type = 'webext-sync'
             chrome.storage.local.remove('syncStorage').then(() => {
-                chrome.storage.sync.set(data)
+                chrome.storage.sync.set(safeData)
             })
         }
     }
@@ -120,24 +124,30 @@ async function syncGet(key?: string | string[]): Promise<Sync> {
     }
 }
 
+export function stripLocalOnlySyncKeys(keyval: Record<string, unknown>): Record<string, unknown> {
+    if (!('lumentabAddons' in keyval)) {
+        return keyval
+    }
+    const payload = { ...keyval }
+    delete payload.lumentabAddons
+    return payload
+}
+
 async function syncSet(keyval: Record<string, unknown>, fn = () => {}): Promise<void> {
     // console.log('sync set', JSON.stringify(keyval))
     if (typeof keyval !== 'object' || keyval === null) {
         return
     }
-    let payload: Record<string, unknown> = keyval
-    if ('lumentabAddons' in keyval) {
-        payload = { ...keyval }
-        delete payload.lumentabAddons
-        if (Object.keys(payload).length === 0) {
-            fn()
-            return
-        }
+    const payload = stripLocalOnlySyncKeys(keyval)
+    if (Object.keys(payload).length === 0) {
+        fn()
+        return
     }
 
     switch (storage.type.get()) {
         case 'webext-sync': {
-            chrome.storage.sync.set(payload, fn)
+            await chrome.storage.sync.set(payload)
+            fn()
             return
         }
 
@@ -148,7 +158,8 @@ async function syncSet(keyval: Record<string, unknown>, fn = () => {}): Promise<
                 ...payload,
             }
 
-            chrome.storage.local.set({ syncStorage: data }, fn)
+            await chrome.storage.local.set({ syncStorage: data })
+            fn()
             return
         }
 
@@ -420,8 +431,8 @@ async function clearall(): Promise<void> {
             await chrome.storage.sync.clear()
             await chrome.storage.local.clear()
 
-            chrome.storage.sync.set(SYNC_DEFAULT)
-            chrome.storage.local.set(LOCAL_DEFAULT)
+            await chrome.storage.sync.set(SYNC_DEFAULT)
+            await chrome.storage.local.set(LOCAL_DEFAULT)
 
             return
         }
@@ -430,7 +441,7 @@ async function clearall(): Promise<void> {
             await chrome.storage.sync.clear()
             await chrome.storage.local.clear()
 
-            chrome.storage.local.set({
+            await chrome.storage.local.set({
                 ...LOCAL_DEFAULT,
                 syncStorage: SYNC_DEFAULT,
             })
@@ -469,10 +480,22 @@ export function isStorageDefault(data: Sync): boolean {
     return deepEqual(current, SYNC_DEFAULT)
 }
 
-function verifyDataAsSync(data: Partial<Sync> = {}): Sync {
+export function verifyDataAsSync(data: Partial<Sync> = {}): Sync {
     return {
         ...SYNC_DEFAULT,
         ...data,
+        backgrounds: {
+            ...SYNC_DEFAULT.backgrounds,
+            ...(data.backgrounds ?? {}),
+            texture: {
+                ...SYNC_DEFAULT.backgrounds.texture,
+                ...(data.backgrounds?.texture ?? {}),
+            },
+        },
+        clock: {
+            ...SYNC_DEFAULT.clock,
+            ...(data.clock ?? {}),
+        },
     }
 }
 

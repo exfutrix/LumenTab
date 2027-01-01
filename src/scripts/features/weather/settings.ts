@@ -1,7 +1,7 @@
 import { getGeolocation, renderWeatherOfflineHint, requestNewWeather, weatherCacheControl } from './request.ts'
 import { onSettingsLoad } from '../../utils/onsettingsload.ts'
 import { displayWeather, handleShowUnit } from './display.ts'
-import { stringMaxSize } from '../../shared/generic.ts'
+import { isSafeHttpUrl, stringMaxSize } from '../../shared/generic.ts'
 import { networkForm } from '../../shared/form.ts'
 import { debounce } from '../../utils/debounce.ts'
 import { tradThis } from '../../utils/translations.ts'
@@ -57,8 +57,20 @@ export async function weatherUpdate(update: WeatherUpdate): Promise<void> {
         weather.moreinfo = update.moreinfo
     }
 
-    if (update.provider) {
-        weather.provider = update.provider
+    if (update.provider !== undefined) {
+        const trimmed = update.provider.trim()
+        if (trimmed === '') {
+            weather.provider = ''
+        } else if (isSafeHttpUrl(trimmed)) {
+            weather.provider = trimmed
+        } else {
+            showAddonToast(
+                addonText(
+                    '天气详情链接无效，仅支持 http:// 或 https:// 网址',
+                    'Invalid weather provider URL — only http:// and https:// are allowed',
+                ),
+            )
+        }
     }
 
     if (update.unhide) {

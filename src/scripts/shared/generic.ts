@@ -2,6 +2,24 @@ export function stringMaxSize(str: string, size: number): string {
     return str.length > size ? str.slice(0, size) : str
 }
 
+export function isSafeHttpUrl(raw: string): boolean {
+    const trimmed = raw.trim()
+    if (!trimmed) {
+        return false
+    }
+    try {
+        const parsed = new URL(trimmed)
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+    } catch (_) {
+        return false
+    }
+}
+
+export function sanitizeHttpUrl(raw: string, fallback = ''): string {
+    const trimmed = raw.trim()
+    return isSafeHttpUrl(trimmed) ? stringMaxSize(trimmed, 4096) : fallback
+}
+
 export function randomString(len: number): string {
     const chars = 'abcdefghijklmnopqr'
     return Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join('')

@@ -258,10 +258,10 @@ function initOptionsValues(data: Sync, local: Local): void {
     setInput('i_favicon', data.favicon ?? '')
     setInput('i_tabtitle', data.tabtitle ?? '')
     setInput('i_solid-background', data.backgrounds.color ?? '#185A63')
-    setInput('i_texture', data.backgrounds.texture.type ?? 'none')
-    setInput('i_texture-size', data.backgrounds.texture.size ?? '220')
-    setInput('i_texture-opacity', data.backgrounds.texture.opacity ?? '0.1')
-    setInput('i_texture-color', data.backgrounds.texture.color ?? '#ffffff')
+    setInput('i_texture', data.backgrounds?.texture?.type ?? 'none')
+    setInput('i_texture-size', data.backgrounds?.texture?.size ?? '220')
+    setInput('i_texture-opacity', data.backgrounds?.texture?.opacity ?? '0.1')
+    setInput('i_texture-color', data.backgrounds?.texture?.color ?? '#ffffff')
     setInput('i_pagewidth', data.pagewidth || 1600)
     setInput('i_pagegap', data.pagegap ?? 1)
     setInput('i_dateformat', data.dateformat || 'eu')
@@ -1136,7 +1136,10 @@ function initOptionsEvents(): void {
         if (event.isComposing || event.keyCode === 229) return
         if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
             event.preventDefault()
-            paramId('b_settings-apply').click()
+            if (!paramId('b_settings-apply').disabled) {
+                const val = paramId('settings-data').value
+                importSettings(parse<Partial<Sync>>(val) ?? {})
+            }
         }
     })
 
@@ -1646,8 +1649,8 @@ async function importSettings(imported: Partial<Sync>): Promise<void> {
 
         data = filterData('import', data, sanitizedImport)
 
-        storage.sync.clear()
-        storage.sync.set(data)
+        await storage.sync.clear()
+        await storage.sync.set(data)
 
         if (sanitizedImport?.backgrounds?.type === 'urls') {
             const urls = parseUrlList(sanitizedImport.backgrounds.urls ?? '')

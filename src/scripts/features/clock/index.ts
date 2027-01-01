@@ -66,7 +66,7 @@ export function clock(init?: Sync, event?: ClockUpdate): void {
         return
     }
 
-    const clock = init?.clock ?? { ...SYNC_DEFAULT.clock }
+    const clock = { ...SYNC_DEFAULT.clock, ...(init?.clock ?? {}) }
     const world = init?.worldclocks ?? { ...SYNC_DEFAULT.worldclocks }
     const dateformat = init?.dateformat || 'eu'
     const customdate = init?.customdate ?? SYNC_DEFAULT.customdate
@@ -286,7 +286,7 @@ function analogStyle(style: AnalogStyle = structuredClone(defaultAnalogStyle)): 
     time.style.setProperty('--analog-background', style.background)
 }
 
-function clockSize(size = 5): void {
+function clockSize(size = 1): void {
     document.documentElement.style.setProperty('--clock-size', `${size.toString()}em`)
 }
 

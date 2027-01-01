@@ -237,4 +237,34 @@ Deno.test('LumenTab 1.0.0 export round-trip preserves full config without legacy
         assertEquals((res.linksabc123 as LinkElem | undefined)?.url, 'https://example.com/')
         assertEquals((res.linksdef456 as LinkElem | undefined)?.url, 'https://default.example/')
     })
+
+    await t.step(
+        'Importing a 2-link full backup replaces a 4-link profile without keeping stale links or hide flags',
+        () => {
+            const current = {
+                ...structuredClone(SYNC_DEFAULT),
+                hide: { clock: true },
+                links1: { _id: 'links1', order: 0, parent: 'default', title: 'One', url: 'https://example.com/1' },
+                links2: { _id: 'links2', order: 1, parent: 'default', title: 'Two', url: 'https://example.com/2' },
+                links3: { _id: 'links3', order: 2, parent: 'default', title: 'Three', url: 'https://example.com/3' },
+                links4: { _id: 'links4', order: 3, parent: 'default', title: 'Four', url: 'https://example.com/4' },
+            }
+            const backup2 = {
+                ...structuredClone(SYNC_DEFAULT),
+                about: { browser: 'chrome' as const, version: '1.0.0' },
+                hide: {},
+                links1: { _id: 'links1', order: 0, parent: 'default', title: 'One', url: 'https://example.com/1' },
+                links2: { _id: 'links2', order: 1, parent: 'default', title: 'Two', url: 'https://example.com/2' },
+            }
+
+            const res = filterData(
+                'import',
+                current as unknown as typeof defaults,
+                backup2 as unknown as Partial<typeof defaults>,
+            )
+            const linkKeys = Object.keys(res).filter((k) => /^links\d+$/.test(k)).sort()
+            assertEquals(linkKeys, ['links1', 'links2'])
+            assertEquals(res.hide?.clock, undefined)
+        },
+    )
 })

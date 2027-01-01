@@ -20,6 +20,32 @@ export function debounce<F extends AnyFunction>(callback: F, waitFor: number): D
     return debounced
 }
 
-export const eventDebounce = debounce((value: Record<string, unknown>) => {
-    storage.sync.set(value)
+let pendingSyncPayload: Record<string, unknown> = {}
+
+const flushEventDebounce = debounce(() => {
+    const payload = pendingSyncPayload
+    pendingSyncPayload = {}
+    if (Object.keys(payload).length > 0) {
+        storage.sync.set(payload)
+    }
 }, 400)
+
+export function mergeEventDebounce(
+    current: Record<string, unknown>,
+    incoming: Record<string, unknown>,
+): Record<string, unknown> {
+    return { ...current, ...incoming }
+}
+
+export const eventDebounce = Object.assign(
+    (value: Record<string, unknown>): void => {
+        pendingSyncPayload = mergeEventDebounce(pendingSyncPayload, value)
+        flushEventDebounce()
+    },
+    {
+        cancel: (): void => {
+            pendingSyncPayload = {}
+            flushEventDebounce.cancel()
+        },
+    },
+)

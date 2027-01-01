@@ -1,5 +1,5 @@
 import { EXTENSION, IS_MOBILE, PLATFORM, SEARCHBAR_ENGINES } from '../defaults.ts'
-import { opacityFromHex, stringMaxSize } from '../shared/generic.ts'
+import { isSafeHttpUrl, opacityFromHex, stringMaxSize } from '../shared/generic.ts'
 import { hexColorFromSplitRange } from '../shared/dom.ts'
 import { getLang, tradThis } from '../utils/translations.ts'
 import { eventDebounce } from '../utils/debounce.ts'
@@ -61,7 +61,10 @@ const dombuttons = document.getElementById('sb-buttons') as HTMLDivElement | und
 const emptyButton = document.getElementById('sb_empty')
 
 const display = (shown = false) => domcontainer?.classList.toggle('hidden', !shown)
-const setRequest = (value = '') => domcontainer?.setAttribute('data-request', stringMaxSize(value, 512))
+const setRequest = (value = '') => {
+    const safe = value && isSafeHttpUrl(value.replace('%s', 'test')) ? stringMaxSize(value, 512) : ''
+    domcontainer?.setAttribute('data-request', safe)
+}
 const setNewtab = (value = false) => domcontainer?.setAttribute('data-newtab', value.toString())
 const setSuggestions = (value = true) => domcontainer?.setAttribute('data-suggestions', value.toString())
 
@@ -173,14 +176,17 @@ async function updateSearchbar({
         const inputEl = document.getElementById('i_sbrequest') as HTMLInputElement | null
         const noQueryPlaceholder = !value.includes('%s') && value.length > 0
         const badCustomDomain = !value.match(domainPattern)
+        const unsafeProtocol = value.length > 0 && !isSafeHttpUrl(value.replace('%s', 'test'))
 
-        if (badCustomDomain || noQueryPlaceholder) {
+        if (badCustomDomain || noQueryPlaceholder || unsafeProtocol) {
             inputEl?.setAttribute('aria-invalid', 'true')
-            customEngineForm.warn(tradThis(badCustomDomain ? 'URL seems wrong' : 'No %s present in URL'))
+            customEngineForm.warn(
+                tradThis(badCustomDomain || unsafeProtocol ? 'URL seems wrong' : 'No %s present in URL'),
+            )
             showAddonToast(
                 addonText(
-                    '搜索引擎模板无效，需包含 %s 且不含空格（例如 https://example.com/?q=%s）',
-                    'Invalid search template: must be a valid URL containing %s',
+                    '搜索引擎模板无效，需为 http(s) 网址并包含 %s 且不含空格（例如 https://example.com/?q=%s）',
+                    'Invalid search template: must be an http(s) URL containing %s',
                 ),
             )
             return
@@ -221,12 +227,12 @@ function isValidUrl(string: string): boolean {
 
 function createSearchUrl(val: string, engine: string): string {
     if (!isValidEngine(engine)) {
-        return 'about:blank'
+        return ''
     }
 
     const url = engine === 'custom' ? domcontainer?.dataset.request || '' : engineDetails[engine].url
     if (engine === 'custom' && !url) {
-        return 'about:blank'
+        return ''
     }
 
     let result = ''
@@ -236,7 +242,7 @@ function createSearchUrl(val: string, engine: string): string {
     result = localizedEngine.includes('%s') ? localizedEngine : url
     result = result.replace('%s', query)
 
-    return result
+    return isSafeHttpUrl(result) ? result : ''
 }
 
 function submitSearch(e: Event): void {
@@ -257,17 +263,27 @@ function submitSearch(e: Event): void {
     }
 
     if (canUseDefault && engine === 'default') {
-        ;(EXTENSION as typeof chrome)?.search.query({
-            disposition: newtab ? 'NEW_TAB' : 'CURRENT_TAB',
-            text: val,
-        })
+        const searchApi = (EXTENSION as typeof chrome | undefined)?.search
+        if (typeof searchApi?.query === 'function') {
+            searchApi.query({
+                disposition: newtab ? 'NEW_TAB' : 'CURRENT_TAB',
+                text: val,
+            })
 
-        if (newtab) {
-            removeInputText()
-            hideResultsAndSuggestions()
+            if (newtab) {
+                removeInputText()
+                hideResultsAndSuggestions()
+            }
+
+            return
         }
 
-        return
+        showAddonToast(
+            addonText(
+                '未授权浏览器默认搜索，已改用 Google 搜索',
+                'Default browser search permission not granted — falling back to Google',
+            ),
+        )
     }
 
     engine = engine.replace('default', 'google')
@@ -276,6 +292,13 @@ function submitSearch(e: Event): void {
     const domainUrl = hasProtocol ? val : `https://${val}`
     const searchUrl = createSearchUrl(val, engine)
     const url = isValidUrl(domainUrl) ? domainUrl : searchUrl
+
+    if (!isSafeHttpUrl(url)) {
+        showAddonToast(
+            addonText('搜索地址无效，已取消打开', 'Invalid search URL — blocked for safety'),
+        )
+        return
+    }
 
     if (newtab) {
         globalThis.open(url, '_blank', 'noopener')
