@@ -18,6 +18,11 @@ function rebrandText(text: string): string {
     return text.replaceAll('Bonjourr', 'LumenTab')
 }
 
+function lookupTranslation(dict: Translations | undefined, key: string): string | undefined {
+    if (!dict) return undefined
+    return (dict[key] as string | undefined) ?? (dict[key.replaceAll('LumenTab', 'Bonjourr')] as string | undefined)
+}
+
 export async function setTranslationCache(language: string, local?: Local): Promise<void> {
     const lang = countryCodeToLanguageCode(language)
 
@@ -48,7 +53,7 @@ export function traduction(scope: Element | null, lang = 'en'): void {
     for (const tag of tags) {
         const key = tag.dataset.trnKey ?? tag.textContent?.trim() ?? ''
         tag.dataset.trnKey = key
-        const translated = lang === 'en' ? key : ((trns?.[key] as string) ?? key)
+        const translated = lang === 'en' ? key : (lookupTranslation(trns, key) ?? key)
         tag.textContent = rebrandText(translated)
     }
 
@@ -86,7 +91,7 @@ export async function toggleTraduction(lang: string): Promise<void> {
     for (const tag of tags) {
         const trnKey = tag.dataset.trnKey
         if (trnKey !== undefined) {
-            tag.textContent = rebrandText(lang === 'en' ? trnKey : ((newDict?.[trnKey] as string) ?? trnKey))
+            tag.textContent = rebrandText(lang === 'en' ? trnKey : (lookupTranslation(newDict, trnKey) ?? trnKey))
         } else {
             text = tag.textContent ?? ''
             tag.textContent = rebrandText(toggleDict[text] ?? text)
@@ -101,7 +106,7 @@ export function getLang(): string {
 }
 
 export function tradThis(str: string): string {
-    return rebrandText(trns ? (trns[str] ?? str) : str)
+    return rebrandText(lookupTranslation(trns, str) ?? str)
 }
 
 // takes titles, translates them and sets them as aria-labels

@@ -44,6 +44,7 @@ import {
 import { formatWeatherCompactParts, localizeWeatherDescription } from '../../src/scripts/features/weather/display.ts'
 import { formatAutoDate } from '../../src/scripts/features/clock/date.ts'
 import { resolveInitialHide } from '../../src/scripts/features/hide.ts'
+import { formatRangeValueForId, SKIP_RANGE_VAL_IDS } from '../../src/scripts/addons/settings-panel.ts'
 import {
     ACTIVE_FRAME_MS,
     computeCrossfadeAlpha,
@@ -1290,4 +1291,80 @@ Deno.test('Wallpaper credits toggle: default hidden on fresh and legacy profiles
 
     const settingsHtml = await Deno.readTextFile(new URL('../../src/settings.html', import.meta.url))
     assertEquals(settingsHtml.includes('id="i_background-credits"'), true)
+})
+
+Deno.test('Settings Step 1: remove showall, 4 collapsible groups, zero Bonjourr/duplicate IDs, i18n fallback', async () => {
+    const settingsHtml = await Deno.readTextFile(new URL('../../src/settings.html', import.meta.url))
+    assertEquals(settingsHtml.includes('i_showall'), false)
+    assertEquals(settingsHtml.includes('Bonjourr'), false)
+    assertEquals(/class="[^"]*\bas\b/.test(settingsHtml), false)
+
+    for (const group of ['background', 'time', 'weather', 'greetings']) {
+        assertEquals(
+            settingsHtml.includes(`data-more-group="${group}"`),
+            true,
+            `missing data-more-group="${group}"`,
+        )
+    }
+
+    const ids = [...settingsHtml.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1])
+    assertEquals(ids.length > 0, true)
+    const seen = new Set<string>()
+    const duplicates: string[] = []
+    for (const id of ids) {
+        if (seen.has(id)) duplicates.push(id)
+        seen.add(id)
+    }
+    assertEquals(duplicates, [], `duplicate IDs found: ${duplicates.join(', ')}`)
+
+    // i18n fallback resolves LumenTab HTML keys against Bonjourr-keyed locale dicts and rebrands output
+    await setTranslationCache('zh-CN', {
+        translations: {
+            lang: 'zh-CN',
+            "These are Bonjourr's bookmarks. Edit your Quick Links by right clicking the icon.":
+                '这些是Bonjourr的书签。右键点击图标编辑快速链接。',
+            'Load Bonjourr with these settings': '使用以下设置加载 Bonjourr',
+        },
+    } as unknown as Local)
+    try {
+        assertEquals(
+            tradThis("These are LumenTab's bookmarks. Edit your Quick Links by right clicking the icon."),
+            '这些是LumenTab的书签。右键点击图标编辑快速链接。',
+        )
+        assertEquals(
+            tradThis('Load LumenTab with these settings'),
+            '使用以下设置加载 LumenTab',
+        )
+    } finally {
+        await setTranslationCache('en')
+    }
+
+    const settingsTs = await Deno.readTextFile(new URL('../../src/scripts/settings.ts', import.meta.url))
+    assertEquals(settingsTs.includes('data.showall'), false)
+    assertEquals(settingsTs.includes('function showall'), false)
+    assertEquals(settingsTs.includes('event.isComposing || event.keyCode === 229'), true)
+    const pmdrBreakMatches = settingsTs.match(/setInput\('i_pmdr_break'/g) ?? []
+    assertEquals(pmdrBreakMatches.length, 1)
+    assertEquals(settingsTs.includes("setInput('i_clocksize', data.clock?.size ?? 1)"), true)
+
+    const dropdownsCss = await Deno.readTextFile(new URL('../../src/styles/settings/dropdowns.css', import.meta.url))
+    assertEquals(dropdownsCss.includes('.all .as_'), false)
+    assertEquals(dropdownsCss.includes('#supporters-notif-container'), false)
+    assertEquals(dropdownsCss.includes('#searchbar_options'), false)
+})
+
+Deno.test('Settings range formatting and skip set cover real input IDs and units', () => {
+    assertEquals(SKIP_RANGE_VAL_IDS.has('i_notes-opacity'), true)
+    assertEquals(SKIP_RANGE_VAL_IDS.has('i_analog-background-opacity'), true)
+    assertEquals(SKIP_RANGE_VAL_IDS.has('i_analog-border-opacity'), true)
+
+    assertEquals(formatRangeValueForId('i_icon_radius', '1.1'), '1.1em')
+    assertEquals(formatRangeValueForId('i_greetsize', '3'), '3')
+    assertEquals(formatRangeValueForId('i_background-vertical', '50'), '50%')
+    assertEquals(formatRangeValueForId('i_background-size', '120'), '120%')
+    assertEquals(formatRangeValueForId('i_background-playback-speed', '1.2'), '1.2×')
+    assertEquals(formatRangeValueForId('i_background-loop-fade', '4000'), '4.0s')
+    assertEquals(formatRangeValueForId('i_blur', '15'), '15px')
+    assertEquals(formatRangeValueForId('i_bright', '0.8'), '80%')
+    assertEquals(formatRangeValueForId('i_row', '6'), '6')
 })

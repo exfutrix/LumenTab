@@ -9,9 +9,10 @@ const TAB_DEFS: ReadonlyArray<{ id: SettingsTabId; zh: string; en: string }> = [
     { id: 'general', zh: '数据', en: 'Data' },
 ]
 
-const SKIP_RANGE_VAL_IDS = new Set([
-    'sb-background-range',
-    'notes-background-range',
+export const SKIP_RANGE_VAL_IDS = new Set([
+    'i_notes-opacity',
+    'i_analog-background-opacity',
+    'i_analog-border-opacity',
 ])
 
 let mounted = false
@@ -32,23 +33,33 @@ function isImeEvent(event: KeyboardEvent): boolean {
     return Boolean(event.isComposing || event.keyCode === 229)
 }
 
-function formatRangeValue(input: HTMLInputElement): string {
-    const val = Number.parseFloat(input.value)
-    if (!Number.isFinite(val)) return input.value
-    const id = input.id
+export function formatRangeValueForId(id: string, rawValue: string): string {
+    const val = Number.parseFloat(rawValue)
+    if (!Number.isFinite(val)) return rawValue
     if (id === 'i_blur') return `${Math.round(val)}px`
-    if (id === 'i_bright') return `${Math.round(val * 100)}%`
-    if (id === 'i_fadein') return `${(val / 1000).toFixed(1)}s`
-    if (id === 'i_texture-opacity' || id === 'i_textshadow' || id === 'i_pmdr_volume') {
+    if (id === 'i_bright' || id === 'i_texture-opacity' || id === 'i_textshadow' || id === 'i_pmdr_volume') {
         return `${Math.round(val * 100)}%`
     }
+    if (id === 'i_fadein' || id === 'i_background-loop-fade') return `${(val / 1000).toFixed(1)}s`
+    if (id === 'i_background-vertical' || id === 'i_background-horizontal' || id === 'i_background-size') {
+        return `${Math.round(val)}%`
+    }
+    if (id === 'i_background-video-zoom' || id === 'i_background-playback-speed') {
+        return `${Number(val.toFixed(1))}×`
+    }
     if (id === 'i_texture-size' || id === 'i_pagewidth') return `${Math.round(val)}px`
-    if (id === 'i_linkiconradius') return `${Math.round(val)}px`
-    if (id === 'i_pagegap') return `${val}`
-    if (id === 'i_size' || id === 'i_clocksize' || id === 'i_greet_size' || id === 'i_noteswidth') {
+    if (id === 'i_icon_radius') return `${Number(val.toFixed(1))}em`
+    if (
+        id === 'i_size' || id === 'i_clocksize' || id === 'i_greetsize' || id === 'i_noteswidth' || id === 'i_pagegap'
+    ) {
         return `${Number(val.toFixed(1))}`
     }
+    if (id === 'i_row') return `${Math.round(val)}`
     return String(val)
+}
+
+function formatRangeValue(input: HTMLInputElement): string {
+    return formatRangeValueForId(input.id, input.value)
 }
 
 function tagSectionPair(titleId: string, tab: SettingsTabId): void {
@@ -151,11 +162,42 @@ function setActiveTab(tab: SettingsTabId, animate = true): void {
     requestAnimationFrame(() => placeTabCapsule(animate))
 }
 
+function syncMoreSectionState(section: HTMLElement): void {
+    const toggle = section.querySelector<HTMLButtonElement>(':scope > .addon-set-more-toggle')
+    const body = section.querySelector<HTMLElement>(':scope > .addon-set-more-body')
+    const label = toggle?.querySelector<HTMLElement>('.addon-set-more-label')
+    const isManualOpen = section.classList.contains('is-open')
+    const isExpanded = isManualOpen || section.classList.contains('addon-set-search-open')
+    if (body) body.hidden = !isExpanded
+    if (toggle) toggle.setAttribute('aria-expanded', isExpanded ? 'true' : 'false')
+    if (label) {
+        label.textContent = isManualOpen
+            ? addonText('收起更多选项', 'Less options')
+            : addonText('更多选项', 'More options')
+    }
+}
+
+function setupMoreSections(settings: HTMLElement): void {
+    const sections = settings.querySelectorAll<HTMLElement>('.addon-set-more')
+    for (const section of sections) {
+        const toggle = section.querySelector<HTMLButtonElement>(':scope > .addon-set-more-toggle')
+        if (toggle && !toggle.dataset.bound) {
+            toggle.dataset.bound = '1'
+            toggle.addEventListener('click', () => {
+                section.classList.toggle('is-open')
+                syncMoreSectionState(section)
+            })
+        }
+        syncMoreSectionState(section)
+    }
+}
+
 function applySearchFilter(rawQuery: string): void {
     const settings = document.getElementById('settings')
     if (!settings) return
     const query = rawQuery.trim().toLowerCase()
     const blocks = settings.querySelectorAll<HTMLElement>('[data-addon-tab]')
+    const moreSections = settings.querySelectorAll<HTMLElement>('.addon-set-more')
 
     if (!query) {
         settings.classList.remove('addon-set-searching')
@@ -165,11 +207,18 @@ function applySearchFilter(rawQuery: string): void {
                 row.classList.remove('addon-set-match')
             }
         }
+        for (const more of moreSections) {
+            more.classList.remove('addon-set-search-open')
+            syncMoreSectionState(more)
+        }
         if (emptyEl) emptyEl.hidden = true
         return
     }
 
     settings.classList.add('addon-set-searching')
+    for (const more of moreSections) {
+        more.classList.remove('addon-set-search-open')
+    }
     let matchCount = 0
 
     for (const block of blocks) {
@@ -206,6 +255,10 @@ function applySearchFilter(rawQuery: string): void {
             if (matched) {
                 anyRowMatch = true
                 matchCount++
+                const more = row.closest<HTMLElement>('.addon-set-more')
+                if (more) {
+                    more.classList.add('addon-set-search-open')
+                }
             }
         }
 
@@ -214,7 +267,9 @@ function applySearchFilter(rawQuery: string): void {
                 block.previousElementSibling.textContent?.toLowerCase().includes(query),
         )
         if (!anyRowMatch && headingMatches) {
-            for (const row of rows) {
+            const primaryRows = [...rows].filter((row) => !row.closest('.addon-set-more-body'))
+            const targets = primaryRows.length > 0 ? primaryRows : [...rows]
+            for (const row of targets) {
                 row.classList.add('addon-set-match')
             }
             anyRowMatch = true
@@ -225,6 +280,10 @@ function applySearchFilter(rawQuery: string): void {
         if (anyRowMatch && block.dataset.addonTab === 'widgets') {
             document.dispatchEvent(new Event('addon-settings-widgets-open'))
         }
+    }
+
+    for (const more of moreSections) {
+        syncMoreSectionState(more)
     }
 
     if (emptyEl) {
@@ -359,6 +418,12 @@ function syncLabels(): void {
             ? addonText('收起原始 JSON ▴', 'Hide raw JSON ▴')
             : addonText('查看 / 编辑原始 JSON ▾', 'View / edit raw JSON ▾')
     }
+    const settings = document.getElementById('settings')
+    if (settings) {
+        for (const section of settings.querySelectorAll<HTMLElement>('.addon-set-more')) {
+            syncMoreSectionState(section)
+        }
+    }
     requestAnimationFrame(() => placeTabCapsule(false))
 }
 
@@ -440,6 +505,7 @@ function mountSettingsChrome(): void {
     tagSettingsSections(settings)
     injectLinkManagerShortcut(settings)
     setupCollapsibleJson(settings)
+    setupMoreSections(settings)
     setActiveTab('look', false)
     syncLabels()
 

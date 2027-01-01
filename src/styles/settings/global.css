@@ -54,7 +54,6 @@ aside.init .dropdown {
     visibility: hidden;
 }
 
-.all .as,
 .dropdown.shown {
     visibility: visible;
 }
@@ -64,7 +63,6 @@ aside.init .dropdown {
         transition: max-height 0.3s, padding 0.2s, margin 0.2s, visibility 0s 0.3s;
     }
 
-    .all .as,
     .dropdown.shown {
         transition: max-height 0.3s, padding 0.2s, margin 0.2s, visibility 0s 0s;
     }
@@ -86,14 +84,12 @@ aside.change-theme {
  * This optimizes performance by reducing the amount
  * of DOM elements to recalculate during the transition.
  */
-aside.change-theme .as_fonts,
-aside.change-theme #cssEditor,
+aside.change-theme #css-editor,
 aside.change-theme #time_options,
 aside.change-theme #main_options,
 aside.change-theme #notes_options,
 aside.change-theme #quotes_options,
 aside.change-theme #pomodoro_options,
-aside.change-theme #searchbar_options,
 aside.change-theme #settings-management {
     display: none;
 }

@@ -123,7 +123,6 @@ function hydrateSettingsPanel(sync: Sync, local: Local): void {
     document.removeEventListener('toggle-settings', settingsInitEvent)
     showsettings?.removeEventListener('pointerdown', settingsInitEvent)
 
-    showall(sync.showall, false)
     traduction(settings, sync.lang)
     translatePlaceholders()
     localiseSiteLinks()
@@ -272,7 +271,7 @@ function initOptionsValues(data: Sync, local: Local): void {
     setInput('i_analog-border-opacity', opacityFromHex(data.analogstyle?.border ?? '#ffff'))
     setInput('i_analog-background-opacity', opacityFromHex(data.analogstyle?.background ?? '#fff2'))
     setInput('i_ampm_position', data.clock.ampmposition || 'top-left')
-    setInput('i_clocksize', data.clock?.size ?? 5)
+    setInput('i_clocksize', data.clock?.size ?? 1)
     setInput('i_greetsize', data.greetingsize ?? 3)
     setInput('i_greetmode', data.greetingsmode ?? 'auto')
     setInput('i_timezone', data.clock?.timezone || 'auto')
@@ -290,7 +289,6 @@ function initOptionsValues(data: Sync, local: Local): void {
     setInput('i_pmdr_volume', data.pomodoro?.volume ?? 0.7)
     setInput('i_pmdr_alarms', data.pomodoro?.alarm ?? 'marimba')
     setInput('i_pmdr_break', data.pomodoro?.timeFor.break / 60)
-    setInput('i_pmdr_break', data.pomodoro?.timeFor.break / 60)
     setInput('i_pmdr_pomodoro', data.pomodoro?.timeFor.pomodoro / 60)
     setInput('i_pmdr_longbreak', data.pomodoro?.timeFor.longbreak / 60)
 
@@ -299,7 +297,6 @@ function initOptionsValues(data: Sync, local: Local): void {
     setFormInput('i_gistsync', 'github_pat_XX000X00X', local?.gistToken)
     setFormInput('i_urlsync', 'https://pastebin.com/raw/y7XhhiDs', local?.distantUrl)
 
-    setCheckbox('i_showall', data.showall)
     setCheckbox('i_settingshide', data.hide?.settingsicon ?? false)
     setCheckbox('i_background-credits', data.hide?.credits === false)
     setCheckbox('i_background-mute-videos', data.backgrounds.mute ?? true)
@@ -357,7 +354,7 @@ function initOptionsValues(data: Sync, local: Local): void {
     setInput('i_lang', data.lang || 'en')
 
     // Activate feature options
-    toggleSettingsDropdown('analog_options', data.clock.analog && data.showall)
+    toggleSettingsDropdown('analog_options', data.clock.analog)
     toggleSettingsDropdown('greetings_options', !data.hide?.greetings)
     toggleSettingsDropdown('greetingscustom_options', data.greetingsmode === 'custom')
     toggleSettingsDropdown('digital_options', !data.clock.analog)
@@ -473,10 +470,6 @@ function initOptionsEvents(): void {
     })
 
     // General
-
-    onclickdown(paramId('i_showall'), (_, target) => {
-        showall(target.checked, true)
-    })
 
     paramId('i_lang').addEventListener('change', function (): void {
         switchLangs(this.value as Langs)
@@ -1110,6 +1103,7 @@ function initOptionsEvents(): void {
 
     // applies settings-data when cmd/ctrl + enter
     paramId('settings-data').addEventListener('keydown', (event) => {
+        if (event.isComposing || event.keyCode === 229) return
         if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
             event.preventDefault()
             paramId('b_settings-apply').click()
@@ -1315,14 +1309,6 @@ async function switchLangs(nextLang: Langs): Promise<void> {
     translateAriaLabels('all')
     setModeGlider()
     document.dispatchEvent(new CustomEvent('addon-lang-changed', { detail: { lang: nextLang } }))
-}
-
-function showall(val: boolean, event: boolean): void {
-    document.getElementById('settings')?.classList.toggle('all', val)
-
-    if (event) {
-        storage.sync.set({ showall: val })
-    }
 }
 
 export function getAppVersion(): string {

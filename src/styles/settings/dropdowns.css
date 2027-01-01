@@ -1,9 +1,5 @@
 /* Dropdowns: Options */
 
-#supporters-notif-container.shown {
-    max-height: 180px;
-}
-
 /* Dropdowns: Background Options */
 
 #background-video-sound-options.shown {
@@ -27,8 +23,8 @@
     max-height: calc(80vh + 80px);
 }
 
-.all #background-provider-option.shown {
-    max-height: 170px;
+#background-provider-option.shown {
+    max-height: 260px;
 }
 
 #background-user-coll-option.shown {
@@ -55,6 +51,10 @@
     max-height: 300px;
 }
 
+#background-fadein-option.shown {
+    max-height: 70px;
+}
+
 #background-texture-options.shown {
     max-height: 185px;
 }
@@ -66,7 +66,7 @@
 /* Dropdowns: Time & Date Options */
 
 #time_options.shown {
-    max-height: 1102px;
+    max-height: 1450px;
 }
 
 #digital_options.shown {
@@ -78,18 +78,18 @@
 }
 
 #greetings_options.shown {
-    max-height: 430px;
+    max-height: 560px;
 }
 
 #greetingscustom_options.shown {
     max-height: 300px;
 }
 
-.all #ampm_label.shown {
+#ampm_label.shown {
     max-height: 60px;
 }
 
-.all #ampm_position.shown {
+#ampm_position.shown {
     max-height: 60px;
 }
 
@@ -112,7 +112,7 @@
 /* Dropdowns: Weather Options */
 
 #main_options.shown {
-    max-height: 945px;
+    max-height: 1450px;
 }
 
 #weather_provider.shown {
@@ -126,15 +126,11 @@
 /* Dropdowns: Quicklinks, Notes, Searchbar, and Quotes Options */
 
 #quicklinks_options.shown {
-    max-height: 465px;
+    max-height: 560px;
 }
 
 #notes_options.shown {
     max-height: 200px;
-}
-
-#searchbar_options.shown {
-    max-height: 440px;
 }
 
 #searchbar_request.shown {
@@ -174,91 +170,4 @@
 
 #gist-sync.shown {
     max-height: 220px;
-}
-
-/* Dropdowns: All settings */
-
-.all .as_visuals {
-    max-height: 167px;
-}
-
-.all .as_provider.shown {
-    max-height: 120px;
-}
-
-.all .as_video_sound {
-    max-height: 60px;
-}
-
-.all .as_texture {
-    max-height: 245px;
-}
-
-.all .as_fadein {
-    max-height: 60px;
-}
-
-.all .as_link {
-    max-height: 360px;
-}
-
-.all .as_collection {
-    max-height: 130px;
-}
-
-.all .as_timedate {
-    max-height: 430px;
-}
-
-.all .as_worldclocks {
-    max-height: 361px;
-}
-
-.all .as_searchbar {
-    max-height: 320px;
-}
-
-.all .as_weather {
-    max-height: 405px;
-}
-
-.all .as_clocktype {
-    max-height: 300px;
-}
-
-.all .as_fonts {
-    max-height: 410px;
-}
-
-.all .as_page {
-    max-height: 400px;
-}
-
-.all .as_css {
-    max-height: 3100px;
-    padding-top: 4px;
-}
-
-.all .as_quote_type {
-    max-height: 380px;
-}
-
-.all .as_notes {
-    max-height: 210px;
-}
-
-.all .as_updates {
-    max-height: 280px;
-}
-
-.all .as_sync {
-    max-height: 280px;
-}
-
-.all .as_pomodoro {
-    max-height: 310px;
-}
-
-.all .as_greetings {
-    max-height: 365px;
 }

@@ -942,6 +942,7 @@ function handleBackgroundOptions(backgrounds: Backgrounds): void {
     document.getElementById('background-urls-option')?.classList.toggle('shown', type === 'urls')
     document.getElementById('background-freq-option')?.classList.toggle('shown', type !== 'color')
     document.getElementById('background-filters-options')?.classList.toggle('shown', type !== 'color')
+    document.getElementById('background-fadein-option')?.classList.toggle('shown', type !== 'color')
     document.getElementById('background-video-sound-options')?.classList.toggle('shown', withVideos)
     document.getElementById('background-credits-option')?.classList.toggle('shown', withCredits)
 
