@@ -7,6 +7,7 @@ import { backgroundUpdate, toggleMuteStatus } from './backgrounds/index.ts'
 import { quotes } from './quotes.ts'
 import { searchbar } from './searchbar.ts'
 import { turnRefreshButton } from '../shared/dom.ts'
+import { isSafeHttpUrl } from '../shared/generic.ts'
 import { showAddonToast } from '../addons/addon-toast.ts'
 import { addonText } from '../addons/addon-i18n.ts'
 import { storage } from '../storage.ts'
@@ -458,31 +459,36 @@ async function downloadImage(): Promise<void> {
     dombutton?.classList.replace('idle', 'loading')
 
     try {
-        const baseUrl = 'https://services.bonjourr.fr/unsplash'
-        const downloadUrl = new URL(domsave.dataset.downloadUrl ?? '')
-        const apiDownloadUrl = baseUrl + downloadUrl.pathname + downloadUrl.search
-        const downloadResponse = await fetch(apiDownloadUrl)
-
-        if (!downloadResponse) {
+        const mediaEl = document.querySelector<HTMLImageElement>('#background-media img')
+        const rawSrc = domsave.dataset.downloadUrl || mediaEl?.currentSrc || mediaEl?.getAttribute('src') || ''
+        if (!rawSrc) {
+            showAddonToast(addonText('当前壁纸无法直接下载', 'Current wallpaper cannot be downloaded directly'))
             return
         }
 
-        const data: { url: string } = await downloadResponse.json()
-        const imageResponse = await fetch(data.url)
+        const isLocal = rawSrc.startsWith('src/assets/') || rawSrc.startsWith('blob:') ||
+            rawSrc.startsWith('chrome-extension://') || rawSrc.startsWith('moz-extension://')
+        if (!isLocal && !isSafeHttpUrl(rawSrc)) {
+            showAddonToast(addonText('当前壁纸无法直接下载', 'Current wallpaper cannot be downloaded directly'))
+            return
+        }
 
+        const imageResponse = await fetch(rawSrc)
         if (!imageResponse.ok) {
+            showAddonToast(addonText('壁纸下载失败，请稍后重试', 'Failed to download wallpaper'))
             return
         }
 
         const blob = await imageResponse.blob()
         const blobUrl = URL.createObjectURL(blob)
+        const fileName = rawSrc.split('/').pop()?.split('?')[0] || 'lumentab-wallpaper.jpg'
 
         domsave.href = blobUrl
-        domsave.download = downloadUrl.pathname.split('/')[2]
+        domsave.download = fileName
         domsave.click()
         setTimeout(() => URL.revokeObjectURL(blobUrl), 30000)
     } catch {
-        showAddonToast(addonText('壁纸下载失败，请稍后重试', 'Failed to download wallpaper'))
+        showAddonToast(addonText('当前壁纸无法直接下载', 'Current wallpaper cannot be downloaded directly'))
     } finally {
         dombutton?.classList.replace('loading', 'idle')
     }

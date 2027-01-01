@@ -9,8 +9,8 @@ if (globalThis.chrome) {
     self.addEventListener('fetch', retrieveCache)
 }
 
-const CACHE_KEY = '22.4.0'
-const API_URLS = ['unsplash.com', 'jsdelivr.net', 'api.bonjourr']
+const CACHE_KEY = '1.0.0'
+const API_URLS = ['open-meteo.com', 'jsdelivr.net', 'api.github.com']
 
 // Web Extension
 
@@ -59,10 +59,17 @@ function retrieveCache(event) {
                 return cachedResponse
             }
 
-            const cache = await caches.open(CACHE_KEY)
-            cache.add(event.request.url)
+            const resp = await fetch(event.request)
+            if (resp.ok) {
+                try {
+                    const cache = await caches.open(CACHE_KEY)
+                    await cache.put(event.request, resp.clone())
+                } catch {
+                    // ignore cache quota/unsupported failures
+                }
+            }
 
-            return fetch(event.request)
+            return resp
         })(),
     )
 }

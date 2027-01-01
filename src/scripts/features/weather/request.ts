@@ -1,27 +1,42 @@
 import { displayWeather, handleForecastDisplay } from './display.ts'
-import { getLang, tradThis } from '../../utils/translations.ts'
+import { fetchOpenMeteoForecast, geocodeCityOpenMeteo } from './open-meteo.ts'
+import { getLang } from '../../utils/translations.ts'
 import { handleGeolOption } from './settings.ts'
-import { getSunsetHour } from './index.ts'
-import { suntime } from '../../shared/time.ts'
 import { storage } from '../../storage.ts'
 import { addonText } from '../../addons/addon-i18n.ts'
 
-export function renderWeatherOfflineHint(): void {
+import type { LastWeather } from '../../../types/local.ts'
+import type { Weather } from '../../../types/sync.ts'
+import type { Coords } from './index.ts'
+
+export function renderWeatherOfflineHint(needsCity = false): void {
     const weatherdom = document.getElementById('weather')
     const currentDesc = document.getElementById('current-desc')
     const current = document.getElementById('current')
     const target = currentDesc ?? current
     if (target && !current?.textContent?.trim()) {
-        target.textContent = addonText('天气暂不可用', 'Weather unavailable')
-        weatherdom?.classList.add('is-offline')
-        weatherdom?.classList.remove('wait', 'init')
+        if (needsCity && navigator.onLine) {
+            target.textContent = addonText('点击设置天气城市', 'Set weather city')
+            if (weatherdom && !weatherdom.dataset.cityPromptBound) {
+                weatherdom.dataset.cityPromptBound = 'true'
+                weatherdom.style.cursor = 'pointer'
+                weatherdom.addEventListener('click', () => {
+                    if (weatherdom.classList.contains('is-needs-city')) {
+                        document.dispatchEvent(
+                            new CustomEvent('toggle-settings', { detail: { scrollTo: '#main_title' } }),
+                        )
+                    }
+                })
+            }
+            weatherdom?.classList.add('is-needs-city')
+            weatherdom?.classList.remove('is-offline', 'wait', 'init')
+        } else {
+            target.textContent = addonText('天气暂不可用', 'Weather unavailable')
+            weatherdom?.classList.add('is-offline')
+            weatherdom?.classList.remove('is-needs-city', 'wait', 'init')
+        }
     }
 }
-
-import type { SimpleWeather } from '../../../types/shared.ts'
-import type { LastWeather } from '../../../types/local.ts'
-import type { Weather } from '../../../types/sync.ts'
-import type { Coords } from './index.ts'
 
 export async function weatherCacheControl(data: Weather, lastWeather?: LastWeather): Promise<void> {
     handleForecastDisplay(data.forecast)
@@ -57,85 +72,58 @@ export async function requestNewWeather(data: Weather, lastWeather?: LastWeather
         return lastWeather
     }
 
+    const lang = getLang()
     const coords = await getGeolocation(data.geolocation)
-    const url = new URL('https://weather.bonjourr.fr/')
-
-    url.searchParams.set('provider', 'auto')
-    url.searchParams.set('data', 'simple')
-    url.searchParams.set('lang', getLang())
-    url.searchParams.set('unit', data.unit === 'metric' ? 'C' : 'F')
 
     if (coords?.lat && coords?.lon) {
-        url.searchParams.set('lat', coords.lat.toString())
-        url.searchParams.set('lon', coords.lon.toString())
+        return await fetchOpenMeteoForecast(coords.lat, coords.lon, data.unit, lang, {
+            city: data.city,
+            ccode: lastWeather?.approximation?.ccode,
+        })
     }
 
-    if (data.geolocation === 'off' && !coords) {
-        const city = data.city ?? 'Paris'
-        const q = encodeURIComponent(city)
-        url.searchParams.set('query', q)
-    }
-
-    const response = await fetch(url)
-
-    if (response.status !== 200) {
-        throw new Error('Cannot get weather')
-    }
-
-    const json: SimpleWeather = await response?.json()
-
-    let [sunset, sunrise] = [0, 0]
-    const { temp, feels } = json.now
-    const { description, icon } = json.now
-
-    let forecastedHigh = lastWeather?.forecasted_high ?? -273.15
-    let forecastedTimestamp = lastWeather?.forecasted_timestamp ?? 0
-
-    if (json.daily) {
-        const [today, tomorrow] = json.daily
-        const date = new Date()
-
-        if (date.getHours() > getSunsetHour()) {
-            forecastedHigh = tomorrow.high
-            forecastedTimestamp = new Date(tomorrow.time).getTime()
-        } else {
-            forecastedHigh = today.high
-            forecastedTimestamp = new Date(today.time).getTime()
+    const requestedCity = (data.city ?? '').trim()
+    if (requestedCity) {
+        if (
+            lastWeather?.approximation?.city === requestedCity &&
+            typeof lastWeather.approximation.lat === 'number' &&
+            typeof lastWeather.approximation.lon === 'number'
+        ) {
+            return await fetchOpenMeteoForecast(
+                lastWeather.approximation.lat,
+                lastWeather.approximation.lon,
+                data.unit,
+                lang,
+                { city: requestedCity, ccode: lastWeather.approximation.ccode },
+            )
         }
+
+        const matches = await geocodeCityOpenMeteo(requestedCity, lang)
+        const best = matches[0]
+        if (!best) {
+            throw new Error(`City not found: ${requestedCity}`)
+        }
+        return await fetchOpenMeteoForecast(best.lat, best.lon, data.unit, lang, {
+            city: requestedCity,
+            ccode: best.country,
+        })
     }
 
-    if (json.sun) {
-        const [rh, rm] = json.sun.rise
-        const [sh, sm] = json.sun.set
-        const date = new Date()
-
-        date.setHours(rh, rm, 0, 0)
-        sunrise = date.getTime()
-
-        date.setHours(sh, sm, 0, 0)
-        sunset = date.getTime()
-
-        suntime(sunrise, sunset)
+    if (
+        typeof lastWeather?.approximation?.lat === 'number' &&
+        typeof lastWeather?.approximation?.lon === 'number'
+    ) {
+        return await fetchOpenMeteoForecast(
+            lastWeather.approximation.lat,
+            lastWeather.approximation.lon,
+            data.unit,
+            lang,
+            { city: lastWeather.approximation.city, ccode: lastWeather.approximation.ccode },
+        )
     }
 
-    return {
-        timestamp: Date.now(),
-        forecasted_timestamp: forecastedTimestamp,
-        forecasted_high: forecastedHigh,
-        description,
-        feels_like: feels,
-        icon_id: icon,
-        sunrise,
-        sunset,
-        temp,
-        link: json.meta.url ?? '',
-        approximation: {
-            ccode: json?.geo?.country,
-            city: json?.geo?.city,
-            lat: json?.geo?.lat,
-            lon: json?.geo?.lon,
-        },
-    }
+    // Privacy-first: do not make any IP-geolocating request before the user picks a city or grants GPS.
+    return undefined
 }
 
 async function firstStartWeather(data: Weather): Promise<void> {
@@ -147,7 +135,12 @@ async function firstStartWeather(data: Weather): Promise<void> {
     }
 
     if (currentWeather) {
-        data.city = currentWeather.approximation?.city ?? tradThis('City')
+        if (!data.city && currentWeather.approximation?.city) {
+            data.city = currentWeather.approximation.city
+        }
+        const weatherdom = document.getElementById('weather')
+        weatherdom?.classList.remove('is-needs-city', 'is-offline')
+        if (weatherdom) weatherdom.style.removeProperty('cursor')
 
         storage.sync.set({ weather: data })
         storage.local.set({ lastWeather: currentWeather })
@@ -155,7 +148,8 @@ async function firstStartWeather(data: Weather): Promise<void> {
         displayWeather(data, currentWeather)
         setTimeout(() => handleGeolOption(data), 400)
     } else {
-        renderWeatherOfflineHint()
+        const needsCity = navigator.onLine && !data.city?.trim() && data.geolocation !== 'precise'
+        renderWeatherOfflineHint(needsCity)
     }
 }
 

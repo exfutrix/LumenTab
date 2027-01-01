@@ -5,7 +5,6 @@ import { onSettingsLoad } from '../utils/onsettingsload.ts'
 import { eventDebounce } from '../utils/debounce.ts'
 import { networkForm } from '../shared/form.ts'
 import { SYSTEM_OS } from '../defaults.ts'
-import { apiFetch } from '../shared/api.ts'
 import { subsets } from '../langs.ts'
 import { storage } from '../storage.ts'
 import { clock } from './clock/index.ts'
@@ -198,17 +197,77 @@ async function handleLangSwitch(font: Font): Promise<void> {
     setAutocompleteSettings(true)
 }
 
-async function fetchFontList(): Promise<Fontsource[]> {
-    try {
-        const resp = await apiFetch('/fonts')
-        if (!resp?.ok) {
-            return []
-        }
-        const json = await resp.json()
-        return Array.isArray(json) ? (json as Fontsource[]) : []
-    } catch {
-        return []
-    }
+const CURATED_FONTS: Fontsource[] = [
+    {
+        family: 'Inter',
+        subsets: ['latin', 'latin-ext', 'cyrillic'],
+        weights: [300, 400, 500, 600, 700, 800],
+        variable: true,
+    },
+    {
+        family: 'Plus Jakarta Sans',
+        subsets: ['latin', 'latin-ext'],
+        weights: [400, 500, 600, 700, 800],
+        variable: true,
+    },
+    { family: 'DM Sans', subsets: ['latin', 'latin-ext'], weights: [400, 500, 600, 700], variable: true },
+    {
+        family: 'Manrope',
+        subsets: ['latin', 'latin-ext', 'cyrillic'],
+        weights: [300, 400, 500, 600, 700, 800],
+        variable: true,
+    },
+    { family: 'Outfit', subsets: ['latin', 'latin-ext'], weights: [300, 400, 500, 600, 700], variable: true },
+    { family: 'Space Grotesk', subsets: ['latin', 'latin-ext'], weights: [400, 500, 600, 700], variable: true },
+    {
+        family: 'Playfair Display',
+        subsets: ['latin', 'latin-ext', 'cyrillic'],
+        weights: [400, 500, 600, 700, 800],
+        variable: true,
+    },
+    {
+        family: 'Merriweather',
+        subsets: ['latin', 'latin-ext', 'cyrillic'],
+        weights: [300, 400, 700, 900],
+        variable: false,
+    },
+    { family: 'Lora', subsets: ['latin', 'latin-ext', 'cyrillic'], weights: [400, 500, 600, 700], variable: true },
+    {
+        family: 'JetBrains Mono',
+        subsets: ['latin', 'latin-ext', 'cyrillic'],
+        weights: [400, 500, 600, 700],
+        variable: true,
+    },
+    {
+        family: 'Roboto',
+        subsets: ['latin', 'latin-ext', 'cyrillic'],
+        weights: [300, 400, 500, 700, 900],
+        variable: false,
+    },
+    {
+        family: 'Open Sans',
+        subsets: ['latin', 'latin-ext', 'cyrillic'],
+        weights: [300, 400, 500, 600, 700, 800],
+        variable: true,
+    },
+    {
+        family: 'Noto Sans SC',
+        subsets: ['chinese-simplified', 'latin'],
+        weights: [300, 400, 500, 600, 700],
+        variable: true,
+    },
+    {
+        family: 'Noto Serif SC',
+        subsets: ['chinese-simplified', 'latin'],
+        weights: [400, 500, 600, 700],
+        variable: true,
+    },
+    { family: 'Noto Sans TC', subsets: ['chinese-traditional', 'latin'], weights: [400, 500, 700], variable: true },
+    { family: 'Noto Sans JP', subsets: ['japanese', 'latin'], weights: [400, 500, 700], variable: true },
+]
+
+function fetchFontList(): Promise<Fontsource[]> {
+    return Promise.resolve(CURATED_FONTS)
 }
 
 export function sanitizeFontFamily(family: string): string {

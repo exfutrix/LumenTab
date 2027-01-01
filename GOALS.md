@@ -1,7 +1,7 @@
 # LumenTab 目标与护栏（GOALS）
 
 > 每项目标四件套：指标 + 实测基线 + 目标 + 护栏（不许变差的数），外加测量方法。无护栏的指标必被刷。
-> 基线版本：`7d16bbb8` + 本轮方案 1 修复（2027-01-01，Windows Chromium 159 `release/chrome` 未打包扩展模式实测；`potato` 软件渲染 1× 及 4× CPU + Accessibility 口径，历史 `0971da81` 数字保留对照）。
+> 基线版本：`b4bbeada` + Wave 1/2/3（2027-01-02，本地零 `bonjourr.fr` 运行时依赖；历史 `0971da81` / `7d16bbb8` 数字保留对照）。
 
 ## 1. 普通人体验（产品目标）
 
@@ -43,6 +43,6 @@
 5. ~~首装引导胶囊设置页加链接后不即时隐藏。~~（已闭环：`7d16bbb8` 复测确认回首页即时隐藏。）
 6. ~~快速添加开着点齿轮双重切换、设置打不开；任意焦点按 Esc 误触发 `toggle-settings`。~~（已闭环：`7d16bbb8` 修复双重切换，方案 1 补全局 capture `Escape` + IME 守卫，任意焦点 Esc 只关 QuickAdd，紧跟首击齿轮正常打开。）
 7. ~~导出 JSON 内 about.version=22.4.0 与 manifest 1.0.0 不一致。~~（已闭环：方案 1 导出输出 `about.version=1.0.0`，兼容层识别 LumenTab `1.x` 免跑旧迁移，旧 Bonjourr 迁移测试与 1.0.0 往返还原全过。）
-8. URL 壁纸直连失败兜底仍有 bonjourr 代理分支、链接 favicon 仍走 `services.bonjourr.fr`，运行时依赖未完全切除；43/45 locale 扩展名仍为 Bonjourr（单独排期）。
+8. ~~URL 壁纸直连失败兜底仍有 bonjourr 代理分支、链接 favicon 仍走 `services.bonjourr.fr`，运行时依赖未完全切除；43/45 locale 扩展名仍为 Bonjourr（单独排期）。~~（已闭环：Wave 3 完成 `1B + 2A + 4A`，彻底切除全部 `bonjourr.fr` 运行时请求，内置 4 张本地 Daylight 壁纸、直连免 Key Open-Meteo 天气、本地中英名言库、直连 `${origin}/favicon.ico` + 本地首字母 SVG 兜底；46 个 `_locales/*/messages.json` `extensionName` 已全部去品牌且 `extensionDesc ≤ 132` 字符。）
 
 > 更新规矩：每轮审计/复测后更新基线数字并注明版本与日期；目标达成后把目标改为护栏，不删行。

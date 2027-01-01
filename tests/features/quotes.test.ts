@@ -58,16 +58,31 @@ for (const cacheSize of [0, 1, 2]) {
     )
 }
 
-testQuotes('Enabled quotes fetch and render on startup', async (sync, local, requests) => {
+testQuotes('Enabled built-in quotes render locally with zero network requests', async (sync, local, requests) => {
     sync.quotes.on = true
 
     await quotes({ sync, local })
 
-    assertEquals(requests, ['https://services.bonjourr.fr/quotes/classic/en'])
-    assertEquals(quote.textContent, 'First quote')
-    assertEquals(author.textContent, 'First author')
+    assertEquals(requests, [])
+    assertEquals(quote.textContent && quote.textContent.length > 0, true)
+    assertEquals(author.textContent && author.textContent.length > 0, true)
     assertEquals(container.classList.contains('hidden'), false)
 })
+
+testQuotes(
+    'Enabled Chinese built-in quotes render Chinese text without network requests',
+    async (sync, local, requests) => {
+        sync.lang = 'zh-CN'
+        sync.quotes.on = true
+        sync.quotes.type = 'classic'
+
+        await quotes({ sync, local })
+
+        assertEquals(requests, [])
+        assertEquals(/[\u4e00-\u9fff]/.test(quote.textContent ?? ''), true)
+        assertEquals(container.classList.contains('hidden'), false)
+    },
+)
 
 testQuotes('Enabled user quotes render without a request', async (sync, local, requests) => {
     sync.quotes.on = true
@@ -84,6 +99,8 @@ testQuotes('Enabled user quotes render without a request', async (sync, local, r
 testQuotes(
     'Quotes load when enabled without a reload and reuse their cache when re-enabled',
     async (sync, local, requests) => {
+        sync.quotes.type = 'url'
+        sync.quotes.url = 'https://example.com/quotes.json'
         await quotes({ sync, local })
         assertEquals(requests, [])
 
@@ -112,6 +129,8 @@ testQuotes(
 testQuotes(
     'Layout changes load newly enabled quotes without advancing quotes that stay enabled',
     async (sync, local, requests) => {
+        sync.quotes.type = 'url'
+        sync.quotes.url = 'https://example.com/quotes.json'
         sync.quotes.frequency = 'tabs'
         sync.move.layouts = {
             single: { grid: [['time']], items: structuredClone(defaultLayouts.single.items) },

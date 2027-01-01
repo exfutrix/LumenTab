@@ -1,6 +1,7 @@
 import { addGroup, changeGroupTitle, deleteGroup, initGroups, moveGroups, toggleGroups } from './groups.ts'
 import { initBookmarkSync, syncBookmarks } from './bookmarks.ts'
 import { openContextMenu } from '../contextmenu.ts'
+import { createMonogramSvgDataUri } from './favicon.ts'
 import { storeIconFile } from './fileicons.ts'
 import { folderClick } from './folders.ts'
 import { startDrag } from './drag.ts'
@@ -107,7 +108,7 @@ type LinksInit = {
 }
 
 const domlinkblocks = document.getElementById('linkblocks') as HTMLDivElement
-let initIconList: [HTMLImageElement, string][] = []
+let initIconList: [HTMLImageElement, string, string][] = []
 let selectallTimer: ReturnType<typeof setTimeout>
 
 export async function quickLinks(init?: LinksInit, event?: LinksUpdate): Promise<void> {
@@ -342,7 +343,7 @@ function createFolder(link: LinkFolder, folderChildren: Link[], style: Sync['lin
         const isIconShown = img && isElem(elem) && style !== 'text'
 
         if (isIconShown) {
-            initIconList.push([img, getIconFromLinkElem(elem)])
+            initIconList.push([img, getIconFromLinkElem(elem), createMonogramSvgDataUri(elem.title, elem.url)])
         }
     }
 
@@ -364,7 +365,7 @@ function createElem(link: LinkElem, openInNewtab: boolean, style: Sync['linkstyl
     span.textContent = createTitle(link)
 
     if (style !== 'text') {
-        initIconList.push([img, getIconFromLinkElem(link)])
+        initIconList.push([img, getIconFromLinkElem(link), createMonogramSvgDataUri(link.title, link.url)])
     }
 
     if (openInNewtab) {
@@ -376,10 +377,16 @@ function createElem(link: LinkElem, openInNewtab: boolean, style: Sync['linkstyl
 }
 
 function createIcons(local: Local): void {
-    for (const [img, url] of initIconList) {
+    for (const [img, url, fallbackSvg] of initIconList) {
         if (url.startsWith('link')) {
-            img.src = local[`x-icon-${url}`] ?? ''
+            img.src = local[`x-icon-${url}`] ?? fallbackSvg
+        } else if (!navigator.onLine && /^https?:\/\//i.test(url)) {
+            img.src = fallbackSvg
         } else {
+            img.onerror = () => {
+                img.onerror = null
+                img.src = fallbackSvg
+            }
             img.src = url
         }
     }
@@ -388,33 +395,36 @@ function createIcons(local: Local): void {
         // naturalWidth is needed here because complete doesn't tell the whole story
         // it only says if it's finished loading or not, even an error code will say "complete"
         const incomplete = initIconList.filter(
-            ([img]) => !img.complete || img.naturalWidth === 0,
+            ([img, url]) => (/^https?:\/\//i.test(url)) && (!img.complete || img.naturalWidth === 0),
         )
 
-        // if images still haven't loaded after 400ms
-        for (const [img, url] of incomplete) {
-            img.src = 'src/assets/interface/loading.svg'
+        for (const [img, url, fallbackSvg] of incomplete) {
+            if (!navigator.onLine) {
+                img.src = fallbackSvg
+                continue
+            }
 
             const newimg = document.createElement('img')
+            let settled = false
 
             newimg.addEventListener('load', () => {
+                settled = true
                 img.src = url
             })
 
-            // if obvious error (dead link...), shows fallback
             newimg.addEventListener('error', () => {
-                img.src = 'https://services.bonjourr.fr/favicon/blob/error'
+                settled = true
+                img.src = fallbackSvg
             })
 
             newimg.src = url
 
-            // If image still isn't responding after 5s, gives up
+            // Give direct /favicon.ico 4s before falling back to local monogram SVG
             setTimeout(() => {
-                if (!newimg.complete && newimg.naturalWidth === 0) {
-                    console.error('Icon link took too long to load: ' + url)
-                    img.src = 'https://services.bonjourr.fr/favicon/blob/error'
+                if (!settled && (!newimg.complete || newimg.naturalWidth === 0)) {
+                    img.src = fallbackSvg
                 }
-            }, 5000)
+            }, 4000)
         }
 
         initIconList = []
@@ -1165,12 +1175,7 @@ function correctLinksOrder(data: Sync): Sync {
 
 function getIconFromLinkElem(link: LinkElem): string {
     if (!link.icon?.value) {
-        try {
-            const { origin, pathname } = new URL(link.url)
-            return getDefaultIcon(origin + pathname)
-        } catch (_) {
-            return getDefaultIcon(link.url)
-        }
+        return getDefaultIcon(link.url)
     }
 
     if (link.icon.type === 'file') {

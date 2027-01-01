@@ -10,13 +10,11 @@ const mobileUA = 'Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini'
 
 export const CURRENT_VERSION = '22.4.0'
 
-export const API_DOMAIN = 'https://services.bonjourr.fr'
-
 export const ENVIRONNEMENT: 'PROD' | 'DEV' | 'TEST' = globalThis.ENV ?? 'TEST'
 
 export const TAB_ID = Date.now().toString(36) + Math.random().toString(36).slice(2)
 
-export const tabsBc = new BroadcastChannel('bonjourr_tabs')
+export const tabsBc = new BroadcastChannel('lumentab_tabs')
 
 export const SYSTEM_OS = iosUA.includes(navigator.platform) ||
         (navigator.userAgent?.includes('Mac') && 'ontouchend' in document)

@@ -1,4 +1,5 @@
 import { applyUrls, getUrlsAsCollection, initUrlsEditor, urlsCacheControl } from './urls.ts'
+import { getBuiltinDaylightList } from './builtin.ts'
 import { handleBackgroundActions, initBackgroundActionsEvents } from '../contextmenu.ts'
 import { toggleCredits, updateCredits } from './credits.ts'
 import { TEXTURE_RANGES } from './textures.ts'
@@ -371,9 +372,14 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
     let list: BackgroundVideo[] | BackgroundImage[] = []
 
     switch (backgrounds.type) {
-        case 'images':
-            list = getCollection(backgrounds, local).images()
+        case 'images': {
+            const builtinList = getBuiltinDaylightList(daylightPeriod())
+            const cachedList = getCollection(backgrounds, local).images()
+            const onlyBuiltin = cachedList.length > 0 &&
+                cachedList.every((img) => img.urls?.full?.startsWith('src/assets/wallpapers/'))
+            list = onlyBuiltin ? cachedList : builtinList
             break
+        }
 
         case 'videos':
             list = getCollection(backgrounds, local).videos()
@@ -390,18 +396,21 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
 
     needNew ??= needsChange(backgrounds.frequency, lastTime)
 
-    if (list.length === 0) {
+    if (backgrounds.type === 'images' && list.length === 0) {
+        list = getBuiltinDaylightList(daylightPeriod())
+    }
+
+    if (list.length === 0 && backgrounds.type !== 'images') {
         const json = await fetchNewBackgrounds(backgrounds)
 
         if (json) {
             const newlocal = setCollection(backgrounds, local).fromApi(json)
             const newcoll = getCollection(backgrounds, newlocal)
-            const isImage = backgrounds.type === 'images'
 
             newlocal.backgroundLastChange = userDate().toString()
             storage.local.set(newlocal)
 
-            list = isImage ? newcoll.images() : newcoll.videos()
+            list = newcoll.videos()
 
             preloadBackground(list[1])
         }
@@ -477,7 +486,9 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
 
     applyBackground(list[0])
 
-    if (list.length === 1 && navigator.onLine) {
+    if (list.length === 1 && backgrounds.type === 'images') {
+        list = getBuiltinDaylightList(daylightPeriod())
+    } else if (list.length === 1 && navigator.onLine) {
         const json = await fetchNewBackgrounds(backgrounds)
 
         if (json) {
@@ -494,7 +505,7 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
     }
 }
 
-async function fetchNewBackgrounds(backgrounds: Backgrounds): Promise<Record<string, Background[]> | undefined> {
+function fetchNewBackgrounds(backgrounds: Backgrounds): Promise<Record<string, Background[]> | undefined> {
     switch (backgrounds.type) {
         case 'files':
         case 'urls':
@@ -505,48 +516,8 @@ async function fetchNewBackgrounds(backgrounds: Backgrounds): Promise<Record<str
         default:
     }
 
-    const collectionName = backgrounds[backgrounds.type]
-    const [provider, type, category] = collectionName.split('-')
-
-    const base = 'https://services.bonjourr.fr/backgrounds'
-    const path = `/${provider}/${type}/${category}`
-
-    const density = globalThis.devicePixelRatio * 1.25
-    const ratio = globalThis.screen.width / globalThis.screen.height
-    let height = Math.round(globalThis.screen.height * density)
-    let width = Math.round(globalThis.screen.width * density)
-
-    if (ratio >= 2) {
-        height = Math.round(width / 2)
-    }
-    if (ratio <= 0.5) {
-        width = Math.round(height / 2)
-    }
-
-    const screen = `?h=${height}&w=${width}`
-    const query = backgrounds.queries[collectionName] ?? ''
-    const search = query ? `&query=${query}` : ''
-
-    const url = base + path + screen + search
-
-    try {
-        const resp = await fetch(url)
-        if (!resp.ok) {
-            return undefined
-        }
-
-        const json = await resp.json()
-        const areImages = type === 'images' && Object.keys(json)?.every((key) => key.includes('images'))
-        const areVideos = type === 'videos' && Object.keys(json)?.every((key) => key.includes('videos'))
-
-        if (areImages || areVideos) {
-            return json
-        }
-
-        return undefined
-    } catch {
-        return undefined
-    }
+    // Built-in local Daylight images replace the upstream bonjourr.fr wallpaper service.
+    return Promise.resolve(undefined)
 }
 
 function findCollectionName(backgrounds: Backgrounds, local: Local): string {

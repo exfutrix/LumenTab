@@ -48,6 +48,10 @@ import { validateLink } from '../../src/scripts/features/links/index.ts'
 import { stripLocalOnlySyncKeys, verifyDataAsSync } from '../../src/scripts/storage.ts'
 import { sanitizeFontFamily, sanitizeFontWeight } from '../../src/scripts/features/fonts.ts'
 import { toggleWidgetInSettings } from '../../src/scripts/features/move/widgets.ts'
+import { createMonogramSvgDataUri, getDirectFaviconUrl } from '../../src/scripts/features/links/favicon.ts'
+import { mapWmoCodeToWeather } from '../../src/scripts/features/weather/open-meteo.ts'
+import { getLocalQuotes } from '../../src/scripts/features/quotes-bank.ts'
+import { getBuiltinDaylightList } from '../../src/scripts/features/backgrounds/builtin.ts'
 import { mergeEventDebounce } from '../../src/scripts/utils/debounce.ts'
 import { resolveInitialHide } from '../../src/scripts/features/hide.ts'
 import { formatRangeValueForId, SKIP_RANGE_VAL_IDS } from '../../src/scripts/addons/settings-panel.ts'
@@ -1623,4 +1627,75 @@ Deno.test('Wave 2: font CSS sanitization, serve MIME lookup, help-mode archive, 
     const moveTs = await Deno.readTextFile(new URL('../../src/scripts/features/move/index.ts', import.meta.url))
     assertEquals(moveTs.includes('move-overlay-${widget}'), true)
     assertEquals(moveTs.includes('grid[row + y]'), true)
+})
+
+Deno.test('Wave 3: bonjourr.fr runtime decoupled — local wallpapers, Open-Meteo, bilingual quotes, local favicons & icons', async () => {
+    // 1. Direct favicon strips pathname; monogram SVG escapes XML safely
+    assertEquals(getDirectFaviconUrl('https://github.com/exfutrix/LumenTab?tab=code'), 'https://github.com/favicon.ico')
+    assertEquals(getDirectFaviconUrl('javascript:alert(1)'), '')
+    const svgUri = createMonogramSvgDataUri('<A&B>', 'https://example.com/private')
+    assertEquals(svgUri.startsWith('data:image/svg+xml;charset=utf-8,'), true)
+    assertEquals(decodeURIComponent(svgUri).includes('&lt;'), true)
+    assertEquals(decodeURIComponent(svgUri).includes('private'), false)
+
+    // 2. Open-Meteo WMO code mapping
+    assertEquals(mapWmoCodeToWeather(0, 'zh-CN'), { icon: 'clearsky', description: '晴' })
+    assertEquals(mapWmoCodeToWeather(0, 'en'), { icon: 'clearsky', description: 'Clear' })
+    assertEquals(mapWmoCodeToWeather(61, 'zh-CN'), { icon: 'lightrain', description: '小雨' })
+    assertEquals(mapWmoCodeToWeather(95, 'en'), { icon: 'thunderstorm', description: 'Thunderstorm' })
+
+    // 3. Built-in bilingual quotes
+    const zh = getLocalQuotes('zh-CN')
+    const en = getLocalQuotes('en')
+    assertEquals(zh.length >= 20, true)
+    assertEquals(en.length >= 20, true)
+    assertEquals(/[\u4e00-\u9fff]/.test(zh[0].content), true)
+    assertEquals(/[\u4e00-\u9fff]/.test(en[0].content), false)
+    assertEquals(en[0].content.length > 5, true)
+
+    // 4. Built-in Daylight wallpapers exist and rotate cleanly
+    const list = getBuiltinDaylightList('morning')
+    assertEquals(list.length, 4)
+    assertEquals(list[0].urls.full, 'src/assets/wallpapers/daylight-morning.jpg')
+    for (const img of list) {
+        const st = await Deno.stat(new URL(`../../${img.urls.full}`, import.meta.url))
+        assertEquals(st.isFile && st.size > 10000, true, `${img.urls.full} missing or too small`)
+    }
+
+    // 5. Multi-size store icons exist and match manifests
+    for (const sz of [16, 32, 48, 96, 128]) {
+        const st = await Deno.stat(new URL(`../../src/assets/favicons/favicon-${sz}x${sz}.png`, import.meta.url))
+        assertEquals(st.isFile, true)
+    }
+    const chromeM = JSON.parse(await Deno.readTextFile(new URL('../../src/manifests/chrome.json', import.meta.url)))
+    assertEquals(Object.keys(chromeM.icons).sort(), ['128', '16', '32', '48'])
+    const firefoxM = JSON.parse(await Deno.readTextFile(new URL('../../src/manifests/firefox.json', import.meta.url)))
+    assertEquals(Object.keys(firefoxM.icons).sort(), ['128', '48', '96'])
+
+    // 6. Zero runtime bonjourr.fr URLs in active source files (legacy migration check in filters.ts excluded)
+    const runtimeFiles = [
+        '../../src/scripts/defaults.ts',
+        '../../src/scripts/shared/api.ts',
+        '../../src/scripts/features/backgrounds/index.ts',
+        '../../src/scripts/features/backgrounds/urls.ts',
+        '../../src/scripts/features/weather/request.ts',
+        '../../src/scripts/features/weather/settings.ts',
+        '../../src/scripts/features/links/helpers.ts',
+        '../../src/scripts/features/links/index.ts',
+        '../../src/scripts/features/links/bookmarks.ts',
+        '../../src/scripts/features/quotes.ts',
+        '../../src/scripts/features/searchbar.ts',
+        '../../src/scripts/features/synchronization/url.ts',
+        '../../src/scripts/features/contextmenu.ts',
+        '../../src/scripts/services/help-mode.js',
+        '../../src/scripts/services/service-worker.js',
+    ]
+    for (const rel of runtimeFiles) {
+        const text = await Deno.readTextFile(new URL(rel, import.meta.url))
+        assertEquals(
+            /https?:\/\/[a-z0-9.-]*bonjourr\.fr|wss?:\/\/[a-z0-9.-]*bonjourr\.fr/i.test(text),
+            false,
+            `Unexpected bonjourr.fr runtime URL in ${rel}`,
+        )
+    }
 })

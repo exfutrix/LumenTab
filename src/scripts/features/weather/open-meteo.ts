@@ -1,0 +1,177 @@
+import { suntime } from '../../shared/time.ts'
+
+import type { WeatherConditions } from '../../../types/shared.ts'
+import type { LastWeather } from '../../../types/local.ts'
+
+export interface OpenMeteoGeoResult {
+    name: string
+    detail: string
+    country: string
+    lat: number
+    lon: number
+}
+
+interface OpenMeteoGeocodingItem {
+    name?: string
+    admin1?: string
+    country?: string
+    country_code?: string
+    latitude?: number
+    longitude?: number
+}
+
+interface OpenMeteoForecastJson {
+    current?: {
+        temperature_2m?: number
+        apparent_temperature?: number
+        weather_code?: number
+        is_day?: number
+    }
+    daily?: {
+        time?: string[]
+        temperature_2m_max?: number[]
+        sunrise?: string[]
+        sunset?: string[]
+    }
+}
+
+export function mapWmoCodeToWeather(
+    code: number,
+    lang: string,
+): { icon: WeatherConditions; description: string } {
+    const isZh = lang.toLowerCase().startsWith('zh')
+
+    if (code === 0) {
+        return { icon: 'clearsky', description: isZh ? '晴' : 'Clear' }
+    }
+    if (code === 1 || code === 2) {
+        return { icon: 'fewclouds', description: isZh ? '多云' : 'Partly cloudy' }
+    }
+    if (code === 3) {
+        return { icon: 'overcastclouds', description: isZh ? '阴' : 'Overcast' }
+    }
+    if (code === 45 || code === 48) {
+        return { icon: 'mist', description: isZh ? '雾' : 'Fog' }
+    }
+    if (code >= 51 && code <= 57) {
+        return { icon: 'lightrain', description: isZh ? '毛毛雨' : 'Drizzle' }
+    }
+    if (code === 61 || code === 63 || code === 80) {
+        return { icon: 'lightrain', description: isZh ? '小雨' : 'Light rain' }
+    }
+    if (code === 65 || code === 66 || code === 67 || code === 81 || code === 82) {
+        return { icon: 'rain', description: isZh ? '雨' : 'Rain' }
+    }
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
+        return { icon: 'snow', description: isZh ? '雪' : 'Snow' }
+    }
+    if (code === 95 || code === 96 || code === 99) {
+        return { icon: 'thunderstorm', description: isZh ? '雷暴' : 'Thunderstorm' }
+    }
+
+    return { icon: 'brokenclouds', description: isZh ? '多云' : 'Cloudy' }
+}
+
+export async function geocodeCityOpenMeteo(
+    city: string,
+    lang: string,
+): Promise<OpenMeteoGeoResult[]> {
+    const trimmed = city.trim()
+    if (!trimmed || !navigator.onLine) {
+        return []
+    }
+
+    const apiLang = lang.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+    const url = new URL('https://geocoding-api.open-meteo.com/v1/search')
+    url.searchParams.set('name', trimmed)
+    url.searchParams.set('count', '5')
+    url.searchParams.set('language', apiLang)
+    url.searchParams.set('format', 'json')
+
+    const resp = await fetch(url)
+    if (!resp.ok) {
+        return []
+    }
+
+    const json = await resp.json() as { results?: OpenMeteoGeocodingItem[] }
+    const items = Array.isArray(json?.results) ? json.results : []
+
+    return items
+        .filter((item) => typeof item.latitude === 'number' && typeof item.longitude === 'number' && item.name)
+        .map((item) => {
+            const name = item.name ?? trimmed
+            const parts = [name]
+            if (item.admin1 && item.admin1 !== name) parts.push(item.admin1)
+            if (item.country) parts.push(item.country)
+            return {
+                name,
+                detail: parts.join(', '),
+                country: item.country_code ?? item.country ?? '',
+                lat: item.latitude as number,
+                lon: item.longitude as number,
+            }
+        })
+}
+
+export async function fetchOpenMeteoForecast(
+    lat: number,
+    lon: number,
+    unit: 'metric' | 'imperial',
+    lang: string,
+    cityMeta?: { city?: string; ccode?: string },
+): Promise<LastWeather> {
+    const url = new URL('https://api.open-meteo.com/v1/forecast')
+    url.searchParams.set('latitude', lat.toFixed(4))
+    url.searchParams.set('longitude', lon.toFixed(4))
+    url.searchParams.set('current', 'temperature_2m,apparent_temperature,weather_code,is_day')
+    url.searchParams.set('daily', 'temperature_2m_max,sunrise,sunset')
+    url.searchParams.set('temperature_unit', unit === 'metric' ? 'celsius' : 'fahrenheit')
+    url.searchParams.set('timezone', 'auto')
+    url.searchParams.set('forecast_days', '2')
+
+    const response = await fetch(url)
+    if (!response.ok) {
+        throw new Error(`Open-Meteo HTTP ${response.status}`)
+    }
+
+    const json = await response.json() as OpenMeteoForecastJson
+    const temp = typeof json.current?.temperature_2m === 'number' ? json.current.temperature_2m : 0
+    const feels = typeof json.current?.apparent_temperature === 'number' ? json.current.apparent_temperature : temp
+    const code = typeof json.current?.weather_code === 'number' ? json.current.weather_code : 0
+    const { icon, description } = mapWmoCodeToWeather(code, lang)
+
+    const highs = json.daily?.temperature_2m_max ?? []
+    const times = json.daily?.time ?? []
+    const nowHour = new Date().getHours()
+    const pickTomorrow = nowHour >= 20 && highs.length > 1
+    const highIdx = pickTomorrow ? 1 : 0
+    const forecastedHigh = typeof highs[highIdx] === 'number' ? highs[highIdx] : temp
+    const forecastedTimestamp = times[highIdx] ? new Date(times[highIdx]).getTime() : Date.now()
+
+    const sunriseRaw = json.daily?.sunrise?.[0]
+    const sunsetRaw = json.daily?.sunset?.[0]
+    const sunrise = sunriseRaw ? new Date(sunriseRaw).getTime() : 0
+    const sunset = sunsetRaw ? new Date(sunsetRaw).getTime() : 0
+    if (sunrise > 0 && sunset > 0) {
+        suntime(sunrise, sunset)
+    }
+
+    return {
+        timestamp: Date.now(),
+        forecasted_timestamp: forecastedTimestamp,
+        forecasted_high: forecastedHigh,
+        description,
+        feels_like: feels,
+        icon_id: icon,
+        sunrise,
+        sunset,
+        temp,
+        link: '',
+        approximation: {
+            ccode: cityMeta?.ccode,
+            city: cityMeta?.city,
+            lat,
+            lon,
+        },
+    }
+}

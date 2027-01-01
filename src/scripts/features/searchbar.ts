@@ -3,9 +3,7 @@ import { isSafeHttpUrl, opacityFromHex, stringMaxSize } from '../shared/generic.
 import { hexColorFromSplitRange } from '../shared/dom.ts'
 import { getLang, tradThis } from '../utils/translations.ts'
 import { eventDebounce } from '../utils/debounce.ts'
-import { apiFetch, apiWebSocket } from '../shared/api.ts'
 import { storage } from '../storage.ts'
-import { parse } from '../utils/parse.ts'
 
 import type { SearchEngines } from '../../types/shared.ts'
 import type { Searchbar } from '../../types/sync.ts'
@@ -25,19 +23,11 @@ type SearchbarUpdate = {
     background?: true
 }
 
-type Suggestions = {
-    text: string
-    desc?: string
-    image?: string
-}[]
-
 type UndefinedElement = Element | undefined | null
 
 const customEngineForm = networkForm('f_sbrequest')
 
 let socket: WebSocket | undefined
-let connectingSuggestions = false
-let suggestionRequest = 0
 const domainPattern = /^(?!.*\s)(?:https?:\/\/)?([a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.[a-zA-Z0-9-]{2,})/i
 const engineDetails: Record<SearchEngines, { name: string; url: string }> = {
     default: { name: 'Google', url: '' },
@@ -420,53 +410,10 @@ function initSuggestions(): void {
     void createSuggestionSocket()
 }
 
-async function createSuggestionSocket(): Promise<void> {
-    if (connectingSuggestions || socket?.readyState === WebSocket.OPEN) {
-        return
-    }
-
-    connectingSuggestions = true
-
-    try {
-        const opened = await apiWebSocket('suggestions')
-        socket = opened
-
-        if (!opened) {
-            return
-        }
-
-        opened.addEventListener('message', (event: MessageEvent) => {
-            const data = parse<Suggestions | { error: string }>(event.data)
-
-            if (Array.isArray(data)) {
-                if (!domsearchbar?.value) {
-                    return
-                }
-
-                if (data.length === 0) {
-                    void loadSuggestionFallback(domsearchbar.value)
-                    return
-                }
-
-                suggestionRequest++
-                suggestions(data as Suggestions)
-            } else if (data?.error) {
-                // Reconnecting right away could loop, the next keystroke opens a new socket
-                opened.close()
-                void loadSuggestionFallback(domsearchbar?.value ?? '')
-            }
-        })
-
-        opened.addEventListener('close', () => {
-            if (socket === opened) {
-                socket = undefined
-            }
-        })
-
-        sendSuggestionQuery()
-    } finally {
-        connectingSuggestions = false
-    }
+function createSuggestionSocket(): Promise<void> {
+    // Live keystroke search suggestions proxy (services.bonjourr.fr) removed for privacy and independence.
+    socket = undefined
+    return Promise.resolve()
 }
 
 function ensureSuggestions(): void {
@@ -511,26 +458,9 @@ function sendSuggestionQuery(): void {
     socket.send(JSON.stringify({ q: query, with: suggestionEngine(), lang: getLang() }))
 }
 
-async function loadSuggestionFallback(value: string): Promise<void> {
-    if (!value || domcontainer?.dataset.suggestions !== 'true') {
-        return
-    }
-
-    const request = ++suggestionRequest
-    const query = encodeURIComponent(value)
-    const lang = encodeURIComponent(getLang())
-    const engine = suggestionEngine()
-    const response = await apiFetch(`/suggestions?q=${query}&with=${engine}&lang=${lang}`)
-
-    if (!response?.ok || request !== suggestionRequest || domsearchbar?.value !== value) {
-        return
-    }
-
-    const data = parse<Suggestions>(await response.text().catch(() => ''))
-
-    if (Array.isArray(data) && domsearchbar?.value === value) {
-        suggestions(data)
-    }
+function loadSuggestionFallback(_value: string): Promise<void> {
+    // Disabled: no external keystroke suggestions service.
+    return Promise.resolve()
 }
 
 function hideResultsAndSuggestions(): void {
@@ -539,71 +469,6 @@ function hideResultsAndSuggestions(): void {
         child.classList.remove('shown')
     }
     domsuggestions?.classList.remove('shown')
-}
-
-function suggestions(results: Suggestions): void {
-    const input = domsearchbar as HTMLInputElement
-    const liList = domsuggestions?.querySelectorAll('li') ?? []
-
-    domsuggestions?.classList.toggle('shown', results.length > 0)
-    domsuggestions?.querySelector('li[aria-selected="true"]')?.removeAttribute('aria-selected')
-
-    liList.forEach((li, i) => {
-        const result = results[i]
-        const resultdom = li.querySelector('.suggest-result')
-        const descdom = li.querySelector('.suggest-desc')
-
-        if (!(result && resultdom && descdom)) {
-            return
-        }
-
-        // flaw: suggestions magnifying glass isn't colored by --font-on-blur-color
-        const searchIcon = 'src/assets/interface/magnifying-glass.svg'
-        const image = result.image ?? searchIcon
-        const desc = result.desc ?? ''
-
-        if (resultdom) {
-            resultdom.textContent = result.text
-        }
-
-        if (result.text.includes(input.value)) {
-            const queryIndex = result.text.indexOf(input.value)
-            const startdom = document.createElement('span')
-            const querydom = document.createElement('b')
-            const enddom = document.createElement('span')
-
-            const queryEnd = queryIndex + input.value.length
-
-            startdom.textContent = result.text.slice(0, queryIndex)
-            querydom.textContent = result.text.slice(queryIndex, queryEnd)
-            enddom.textContent = result.text.slice(queryEnd)
-
-            resultdom.textContent = ''
-            resultdom.appendChild(startdom)
-            resultdom.appendChild(querydom)
-            resultdom.appendChild(enddom)
-        }
-
-        const imgdom = li.querySelector('img') as HTMLImageElement
-        imgdom.classList.toggle('default-search-icon', image === searchIcon)
-        imgdom.src = image
-
-        descdom.textContent = desc
-        li.classList.toggle('shown', !!result)
-
-        // This cuts results short if it overflows the interface
-        const rect = li.getBoundingClientRect()
-        const yLimit = rect.y + rect.height + 40 // 40 is arbitrary padding in px
-        const isOverflowing = yLimit > document.body.offsetHeight
-
-        if (isOverflowing) {
-            li.classList.remove('shown')
-        }
-    })
-
-    if (domsuggestions?.querySelectorAll('li.shown')?.length === 0) {
-        domsuggestions?.classList.remove('shown')
-    }
 }
 
 //

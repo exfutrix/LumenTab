@@ -1,15 +1,16 @@
 import { getGeolocation, renderWeatherOfflineHint, requestNewWeather, weatherCacheControl } from './request.ts'
+import { geocodeCityOpenMeteo } from './open-meteo.ts'
 import { onSettingsLoad } from '../../utils/onsettingsload.ts'
 import { displayWeather, handleShowUnit } from './display.ts'
 import { isSafeHttpUrl, stringMaxSize } from '../../shared/generic.ts'
 import { networkForm } from '../../shared/form.ts'
 import { debounce } from '../../utils/debounce.ts'
-import { tradThis } from '../../utils/translations.ts'
+import { getLang, tradThis } from '../../utils/translations.ts'
 import { storage } from '../../storage.ts'
 import { showAddonToast } from '../../addons/addon-toast.ts'
 import { addonText } from '../../addons/addon-i18n.ts'
 
-import type { MeteoGeo, WeatherUpdate } from './index.ts'
+import type { WeatherUpdate } from './index.ts'
 import type { LastWeather } from '../../../types/local.ts'
 import type { Weather } from '../../../types/sync.ts'
 import { toggleSettingsDropdown } from '../../settings.ts'
@@ -232,10 +233,7 @@ function updateSuggestions(updateEvent: Event): void {
 
 function removeLocationSuggestions(): void {
     const datalist = document.querySelector<HTMLDataListElement>('#dl_cityfound')
-    const nodelist = datalist?.children ?? []
-    for (const node of nodelist) {
-        node.remove()
-    }
+    datalist?.replaceChildren()
 }
 
 async function fillLocationSuggestions(): Promise<void> {
@@ -243,26 +241,16 @@ async function fillLocationSuggestions(): Promise<void> {
     const iCity = document.getElementById('i_city') as HTMLInputElement
     const city = iCity.value
 
-    if (city === '') {
+    if (city.trim().length < 2) {
         removeLocationSuggestions()
         return
     }
 
-    const url = new URL('https://weather.bonjourr.fr/')
-    url.searchParams.set('provider', 'accuweather')
-    url.searchParams.set('data', 'simple')
-    url.searchParams.set('geo', 'true')
-    url.searchParams.set('query', encodeURIComponent(city))
-
     try {
-        const resp = await fetch(url)
+        const results = await geocodeCityOpenMeteo(city, getLang())
         removeLocationSuggestions()
 
-        if (resp.status !== 200) {
-            return
-        }
-
-        for (const { detail } of (await resp.json()) as MeteoGeo) {
+        for (const { detail } of results) {
             const option = document.createElement('option')
             option.value = detail
             option.textContent = detail

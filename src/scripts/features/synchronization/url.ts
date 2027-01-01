@@ -1,32 +1,27 @@
+import { isSafeHttpUrl } from '../../shared/generic.ts'
 import { tradThis } from '../../utils/translations.ts'
 import type { Sync } from '../../../types/sync.ts'
 
 export async function receiveFromURL(url = ''): Promise<Sync> {
-    let resp: Response
-
-    try {
-        new URL(url)
-    } catch (_) {
-        throw new Error(DISTANT_ERROR.URL)
+    if (!isSafeHttpUrl(url)) {
+        throw new Error(getDistantError('URL'))
     }
 
+    let resp: Response
     try {
         resp = await fetch(url)
     } catch (_) {
-        try {
-            resp = await fetch('https://services.bonjourr.fr/proxy', {
-                method: 'POST',
-                body: url,
-            })
-        } catch (_) {
-            throw new Error(DISTANT_ERROR.PROXY)
-        }
+        throw new Error(getDistantError('FAIL'))
+    }
+
+    if (!resp.ok) {
+        throw new Error(getDistantError('FAIL'))
     }
 
     try {
         return JSON.parse(await resp.text())
     } catch (_) {
-        throw new Error(DISTANT_ERROR.JSON)
+        throw new Error(getDistantError('JSON'))
     }
 }
 
@@ -39,9 +34,13 @@ export async function isDistantUrlValid(url = ''): Promise<boolean> {
     }
 }
 
-const DISTANT_ERROR = {
-    URL: tradThis('Not a valid URL'),
-    FAIL: tradThis('Cannot access resource right now'),
-    PROXY: tradThis('Cannot access resource, even with proxy'),
-    JSON: tradThis('Response is not valid JSON'),
+function getDistantError(key: 'URL' | 'FAIL' | 'JSON'): string {
+    switch (key) {
+        case 'URL':
+            return tradThis('Not a valid URL')
+        case 'FAIL':
+            return tradThis('Cannot access resource right now')
+        case 'JSON':
+            return tradThis('Response is not valid JSON')
+    }
 }

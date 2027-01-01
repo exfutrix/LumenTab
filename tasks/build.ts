@@ -229,14 +229,19 @@ function assets(platform: Platform): void {
 
     // All other assets
 
-    Deno.copyFileSync(
-        `${source}/favicons/favicon-128x128.png`,
-        `${target}/favicons/favicon-128x128.png`,
-    )
+    for (const sz of [16, 32, 48, 96, 128]) {
+        Deno.copyFileSync(
+            `${source}/favicons/favicon-${sz}x${sz}.png`,
+            `${target}/favicons/favicon-${sz}x${sz}.png`,
+        )
+    }
     Deno.copyFileSync(`${source}/favicons/favicon.ico`, `${target}/favicons/favicon.ico`)
     copyDir(`${source}/interface`, `${target}/interface`)
     copyDir(`${source}/labels`, `${target}/labels`)
     copyDir(`${source}/sounds`, `${target}/sounds`)
+    if (existsSync(`${source}/wallpapers`)) {
+        copyDir(`${source}/wallpapers`, `${target}/wallpapers`)
+    }
 }
 
 function manifests(platform: Platform): void {

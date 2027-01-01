@@ -297,29 +297,14 @@ async function getUrlInfos(item: string): Promise<UrlInfos> {
             return infos
         }
     } catch (_) {
-        // 2b. Try direct browser <img> load first so non-CORS image URLs work without external proxy
+        // Try direct browser <img> load so non-CORS image URLs work without any external proxy
         if (infos.format === 'image' && await probeImageLoad(item)) {
             infos.state = 'OK'
             return infos
         }
 
-        // 2c. Fall back to proxy only if direct probe failed
-        try {
-            infos.needsProxy = true
-            resp = await fetch(`https://services.bonjourr.fr/backgrounds/proxy/${url}`)
-            type = resp.headers.get('content-type') ?? ''
-
-            if (isMedia()) {
-                infos.state = 'OK'
-                directOk = true
-            } else {
-                infos.state = 'NOT_MEDIA'
-                return infos
-            }
-        } catch (_) {
-            infos.state = 'CANT_REACH'
-            return infos
-        }
+        infos.state = 'CANT_REACH'
+        return infos
     }
 
     if (!directOk) {

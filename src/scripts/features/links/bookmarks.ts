@@ -1,7 +1,8 @@
 import { quickLinks, validateLink } from './index.ts'
+import { createMonogramSvgDataUri, getDirectFaviconUrl } from './favicon.ts'
 import { isLink } from './helpers.ts'
 
-import { API_DOMAIN, EXTENSION, PLATFORM } from '../../defaults.ts'
+import { EXTENSION, PLATFORM } from '../../defaults.ts'
 import { getHTMLTemplate, toggleDisabled } from '../../shared/dom.ts'
 import { getLang, tradThis, traduction } from '../../utils/translations.ts'
 import { settingsNotifications } from '../../utils/notifications.ts'
@@ -147,7 +148,12 @@ function createBookmarksDialog(): void {
 
             const url = new URL(bookmark.url)
 
-            liImg.src = `${API_DOMAIN}/favicon/blob/${url.origin}`
+            const fallbackSvg = createMonogramSvgDataUri(bookmark.title, bookmark.url)
+            liImg.onerror = () => {
+                liImg.onerror = null
+                liImg.src = fallbackSvg
+            }
+            liImg.src = navigator.onLine ? (getDirectFaviconUrl(bookmark.url) || fallbackSvg) : fallbackSvg
             liTitle.textContent = bookmark.title
             liUrl.textContent = url.href
                 .replace(url.protocol, '')

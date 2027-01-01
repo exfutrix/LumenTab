@@ -1,16 +1,12 @@
 import { stringMaxSize } from '../../shared/generic.ts'
-import { API_DOMAIN } from '../../defaults.ts'
+import { createMonogramSvgDataUri, getDirectFaviconUrl } from './favicon.ts'
 import { tradThis } from '../../utils/translations.ts'
 
 import type { Link, LinkElem, LinkIconType } from '../../../types/shared.ts'
 import type { Sync } from '../../../types/sync.ts'
 
 export function getDefaultIcon(url: string, refresh?: number): string {
-    if (refresh) {
-        return `${API_DOMAIN}/favicon/blob/${url}?r=${refresh}`
-    }
-
-    return `${API_DOMAIN}/favicon/blob/${url}`
+    return getDirectFaviconUrl(url, refresh) || createMonogramSvgDataUri('', url)
 }
 
 export function getSelectedIds(): string[] {

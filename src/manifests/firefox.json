@@ -8,6 +8,8 @@
     "homepage_url": "https://github.com/exfutrix/LumenTab",
     "default_locale": "en",
     "icons": {
+        "48": "src/assets/favicons/favicon-48x48.png",
+        "96": "src/assets/favicons/favicon-96x96.png",
         "128": "src/assets/favicons/favicon-128x128.png"
     },
     "chrome_settings_overrides": {
@@ -18,6 +20,8 @@
     },
     "action": {
         "default_icon": {
+            "48": "src/assets/favicons/favicon-48x48.png",
+            "96": "src/assets/favicons/favicon-96x96.png",
             "128": "src/assets/favicons/favicon-128x128.png"
         },
         "default_title": "__MSG_extensionName__"

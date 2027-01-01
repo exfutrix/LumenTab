@@ -1,9 +1,9 @@
-import { equalsCaseInsensitive } from '../shared/generic.ts'
+import { equalsCaseInsensitive, isSafeHttpUrl } from '../shared/generic.ts'
+import { getLocalQuotes } from './quotes-bank.ts'
 import { needsChange, userDate } from '../shared/time.ts'
 import { displayInterface } from '../shared/display.ts'
 import { networkForm } from '../shared/form.ts'
 import { tradThis } from '../utils/translations.ts'
-import { apiFetch } from '../shared/api.ts'
 import { isEvery } from '../shared/assert.ts'
 import { storage } from '../storage.ts'
 import { parse } from '../utils/parse.ts'
@@ -53,7 +53,10 @@ export async function quotes(init?: QuotesInit, update?: QuotesUpdate): Promise<
         list = csvUserInputToQuotes(quotes.userlist)
         quote = list[selection]
     } else {
-        const noCache = !list || list?.length === 0
+        const isZh = lang.toLowerCase().startsWith('zh')
+        const langMismatch = quotes.type !== 'url' && isZh && list.length > 0 &&
+            !/[\u4e00-\u9fff]/.test(list[0]?.content ?? '')
+        const noCache = !list || list?.length === 0 || langMismatch
 
         if (noCache) {
             list = await tryFetchQuotes(lang, quotes.type, quotes.url)
@@ -199,18 +202,16 @@ function refreshQuotes(sync: Sync, quoteslist: Local['quotesCache'] = []): void 
 // ─── API & STORAGE
 
 async function fetchQuotes(lang: string, type: Quotes['type'], url: string | undefined): Promise<Quote[]> {
-    if (!navigator.onLine || type === 'user') {
+    if (type === 'user') {
         return []
     }
 
-    let response: Response | undefined
-
     if (type === 'url') {
-        if (!url) {
+        if (!navigator.onLine || !url || !isSafeHttpUrl(url)) {
             return []
         }
 
-        response = await fetch(url)
+        const response = await fetch(url)
         validateResponse(response)
 
         const responseType = determineUrlApiResponseType(response)
@@ -226,13 +227,8 @@ async function fetchQuotes(lang: string, type: Quotes['type'], url: string | und
         return []
     }
 
-    const endpoint = type === 'classic' ? `${lang}` : ''
-    const query = `/quotes/${type}/${endpoint}`
-
-    response = await apiFetch(query)
-    validateResponse(response)
-
-    return await response.json()
+    // All built-in quote collections resolve locally with zero external requests.
+    return getLocalQuotes(lang)
 }
 
 function validateResponse(response: Response | undefined): asserts response is Response {

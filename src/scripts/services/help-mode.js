@@ -177,12 +177,14 @@ function createHelpModeDisplay() {
     }
 
     // Server statuses
-    fetch('https://weather.bonjourr.fr/').then((resp) => {
+    fetch('https://api.open-meteo.com/v1/forecast?latitude=0&longitude=0&current=temperature_2m').then((resp) => {
         setServerStatus('help-status-weather', resp)
     }).catch(() => {})
-    fetch('https://services.bonjourr.fr').then((resp) => {
-        setServerStatus('help-status-services', resp)
-    }).catch(() => {})
+    const servicesEl = container.querySelector('#help-status-services')
+    if (servicesEl) {
+        servicesEl.textContent = ' · Local'
+        container.querySelector('li:has(#help-status-services)')?.classList.add('statusUp')
+    }
 
     // LocalStorage
     if (Object.entries(localStorage).length !== 0) {
