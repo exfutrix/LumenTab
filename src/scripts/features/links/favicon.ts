@@ -72,6 +72,91 @@ export function getAppleTouchFallback(faviconUrl: string): string {
     return match ? `${match[1]}/apple-touch-icon.png` : ''
 }
 
+const DDG_CACHE_KEY = 'lumentab-favicon-ddg-cache-v1'
+const DDG_CACHE_MAX = 300
+const DDG_FAIL_TTL_MS = 24 * 60 * 60 * 1000
+
+type DdgCacheMap = Record<string, number>
+
+function readDdgFailCache(): DdgCacheMap {
+    try {
+        const raw = localStorage.getItem(DDG_CACHE_KEY)
+        if (!raw) return {}
+        const parsed = JSON.parse(raw)
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+        const now = Date.now()
+        const clean: DdgCacheMap = {}
+        for (const [host, ts] of Object.entries(parsed)) {
+            if (typeof ts === 'number' && Number.isFinite(ts) && now - ts < DDG_FAIL_TTL_MS) {
+                clean[host] = ts
+            }
+        }
+        return clean
+    } catch {
+        return {}
+    }
+}
+
+function writeDdgFailCache(cache: DdgCacheMap): void {
+    try {
+        const entries = Object.entries(cache)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, DDG_CACHE_MAX)
+        const trimmed: DdgCacheMap = {}
+        for (const [host, ts] of entries) {
+            trimmed[host] = ts
+        }
+        localStorage.setItem(DDG_CACHE_KEY, JSON.stringify(trimmed))
+    } catch {
+        // Ignore private-mode storage errors
+    }
+}
+
+function extractHost(rawUrl: string): string {
+    try {
+        return new URL(rawUrl).hostname.toLowerCase()
+    } catch {
+        return ''
+    }
+}
+
+export function isDdgHostNegativelyCached(rawUrl: string): boolean {
+    const host = extractHost(rawUrl)
+    if (!host) return false
+    const cache = readDdgFailCache()
+    return host in cache
+}
+
+export function markDdgHostFailed(rawUrl: string): void {
+    const host = extractHost(rawUrl)
+    if (!host) return
+    const cache = readDdgFailCache()
+    cache[host] = Date.now()
+    writeDdgFailCache(cache)
+}
+
+export function clearDdgHostFailure(rawUrl: string): void {
+    const host = extractHost(rawUrl)
+    if (!host) return
+    const cache = readDdgFailCache()
+    if (host in cache) {
+        delete cache[host]
+        writeDdgFailCache(cache)
+    }
+}
+
+/** Hostname-only DuckDuckGo favicon URL (never sends pathname or query string). */
+export function getDuckDuckGoFaviconUrl(rawUrl: string): string {
+    if (!isSafeHttpUrl(rawUrl)) {
+        return ''
+    }
+    const host = extractHost(rawUrl)
+    if (!host) {
+        return ''
+    }
+    return `https://icons.duckduckgo.com/ip3/${encodeURIComponent(host)}.ico`
+}
+
 export function getDirectFaviconUrl(rawUrl: string, refresh?: number): string {
     if (!isSafeHttpUrl(rawUrl)) {
         return ''
@@ -87,6 +172,90 @@ export function getDirectFaviconUrl(rawUrl: string, refresh?: number): string {
     } catch {
         return ''
     }
+}
+
+/**
+ * Single shared favicon candidate list:
+ * - Always prefers bundled local brand icons first (0 network).
+ * - When onlineEnhance is ON and host isn't negatively cached, tries DuckDuckGo first.
+ * - Falls back through same-origin /favicon.ico and /apple-touch-icon.png.
+ */
+export function buildFaviconCandidates(rawUrl: string, onlineEnhance: boolean, refresh?: number): string[] {
+    if (!isSafeHttpUrl(rawUrl)) {
+        return []
+    }
+    const bundled = getBundledIconUrl(rawUrl)
+    if (bundled) {
+        return [bundled]
+    }
+    const list: string[] = []
+    if (onlineEnhance && !isDdgHostNegativelyCached(rawUrl)) {
+        const ddg = getDuckDuckGoFaviconUrl(rawUrl)
+        if (ddg) list.push(ddg)
+    }
+    try {
+        const parsed = new URL(rawUrl)
+        const directBase = `${parsed.origin}/favicon.ico`
+        list.push(refresh ? `${directBase}?r=${refresh}` : directBase)
+        list.push(`${parsed.origin}/apple-touch-icon.png`)
+    } catch {
+        // Ignore invalid URL
+    }
+    return [...new Set(list)]
+}
+
+export function loadFaviconWithFallback(
+    img: HTMLImageElement,
+    rawUrl: string,
+    title: string,
+    options: { onlineEnhance: boolean; online?: boolean; refresh?: number },
+): void {
+    const fallbackSvg = createMonogramSvgDataUri(title, rawUrl)
+    const candidates = buildFaviconCandidates(rawUrl, options.onlineEnhance, options.refresh)
+    const isOnline = options.online ?? navigator.onLine
+
+    if (candidates.length === 0) {
+        img.onload = null
+        img.onerror = null
+        img.src = fallbackSvg
+        return
+    }
+
+    const first = candidates[0]
+    if (!isOnline && /^https?:\/\//i.test(first)) {
+        img.onload = null
+        img.onerror = null
+        img.src = fallbackSvg
+        return
+    }
+
+    let index = 0
+    const tryNext = (): void => {
+        if (index >= candidates.length) {
+            img.onload = null
+            img.onerror = null
+            img.src = fallbackSvg
+            return
+        }
+        const candidate = candidates[index++]
+        const isDdg = candidate.startsWith('https://icons.duckduckgo.com/')
+        img.onload = () => {
+            img.onload = null
+            img.onerror = null
+            if (isDdg) {
+                clearDdgHostFailure(rawUrl)
+            }
+        }
+        img.onerror = () => {
+            if (isDdg) {
+                markDdgHostFailed(rawUrl)
+            }
+            tryNext()
+        }
+        img.src = candidate
+    }
+
+    tryNext()
 }
 
 function hashSeed(str: string): number {

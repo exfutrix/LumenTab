@@ -419,6 +419,31 @@ function syncLabels(): void {
             'When turned off, clicking the bottom-right corner will still open settings.',
         )
     }
+    const onlineEnhanceLabel = document.getElementById('lbl_online-enhance')
+    if (onlineEnhanceLabel) {
+        onlineEnhanceLabel.textContent = addonText('联网增强', 'Online enhancements')
+    }
+    const onlineWallpapersLabel = document.getElementById('lbl_online-enhance-wallpapers')
+    if (onlineWallpapersLabel) {
+        onlineWallpapersLabel.textContent = addonText(
+            '• 在线壁纸：从 Picsum（Unsplash 摄影精选）加载风景壁纸并显示作者署名。',
+            '• Online wallpapers: curated landscape photos from Picsum (Unsplash) with photographer credits.',
+        )
+    }
+    const onlineIconsLabel = document.getElementById('lbl_online-enhance-icons')
+    if (onlineIconsLabel) {
+        onlineIconsLabel.textContent = addonText(
+            '• 在线图标：通过 DuckDuckGo 图标服务获取站点图标并本地缓存（会发送站点域名）。',
+            '• Online icons: fetches site favicons via DuckDuckGo icon service (sends site domain, cached locally).',
+        )
+    }
+    const fontSystemHint = document.getElementById('lbl_font-system-hint')
+    if (fontSystemHint) {
+        fontSystemHint.textContent = addonText(
+            '可直接输入电脑已安装的字体名，或从列表中选择精选网页字体。',
+            'You can type any installed system font name directly, or pick a curated web font from the list.',
+        )
+    }
     const notesEnableLabel = document.getElementById('lbl_notes-enable')
     if (notesEnableLabel) {
         notesEnableLabel.textContent = addonText('在右上角工具栏显示', 'Show in top-right toolbar')

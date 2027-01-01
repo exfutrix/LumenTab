@@ -113,7 +113,10 @@ export function updateCredits(image?: Background): void {
 
     if (image.page.includes('unsplash')) {
         const pageUrl = `${image.page}?utm_source=LumenTab&utm_medium=referral`
-        const artistUrl = `https://unsplash.com/@${image.username}?utm_source=LumenTab&utm_medium=referral`
+        const hasSpaces = /\s/.test(image.username.trim())
+        const artistUrl = hasSpaces
+            ? pageUrl
+            : `https://unsplash.com/@${image.username}?utm_source=LumenTab&utm_medium=referral`
         if (isSafeHttpUrl(pageUrl)) {
             domlocation.href = pageUrl
             domlocation.target = '_blank'

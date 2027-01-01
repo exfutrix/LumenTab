@@ -1,5 +1,7 @@
 import { applyUrls, getUrlsAsCollection, initUrlsEditor, lastUsedValidUrls, urlsCacheControl } from './urls.ts'
 import { getBuiltinDaylightList } from './builtin.ts'
+import { getCuratedPicsumList } from './picsum.ts'
+import { isOnlineEnhanceEnabled } from '../../addons/addon-store.ts'
 import { handleBackgroundActions, initBackgroundActionsEvents } from '../contextmenu.ts'
 import { toggleCredits, updateCredits } from './credits.ts'
 import { TEXTURE_RANGES } from './textures.ts'
@@ -380,11 +382,18 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
 
     switch (backgrounds.type) {
         case 'images': {
-            const builtinList = getBuiltinDaylightList(daylightPeriod())
+            const useOnline = isOnlineEnhanceEnabled() && navigator.onLine
             const cachedList = getCollection(backgrounds, local).images()
-            const onlyBuiltin = cachedList.length > 0 &&
-                cachedList.every((img) => img.urls?.full?.startsWith('src/assets/wallpapers/'))
-            list = onlyBuiltin ? cachedList : builtinList
+            if (useOnline) {
+                const onlyPicsum = cachedList.length > 0 &&
+                    cachedList.every((img) => img.urls?.full?.startsWith('https://picsum.photos/'))
+                list = onlyPicsum ? cachedList : getCuratedPicsumList(true)
+            } else {
+                const builtinList = getBuiltinDaylightList(daylightPeriod())
+                const onlyBuiltin = cachedList.length > 0 &&
+                    cachedList.every((img) => img.urls?.full?.startsWith('src/assets/wallpapers/'))
+                list = onlyBuiltin ? cachedList : builtinList
+            }
             break
         }
 
@@ -404,7 +413,9 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
     needNew ??= needsChange(backgrounds.frequency, lastTime)
 
     if (backgrounds.type === 'images' && list.length === 0) {
-        list = getBuiltinDaylightList(daylightPeriod())
+        list = isOnlineEnhanceEnabled() && navigator.onLine
+            ? getCuratedPicsumList(true)
+            : getBuiltinDaylightList(daylightPeriod())
     }
 
     if (list.length === 0 && backgrounds.type !== 'images') {
@@ -465,15 +476,26 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
     }
 
     if (backgrounds.type === 'images' && list.length <= 2) {
-        // Built-in set is finite: rebuild the rotation instead of getting stuck on the last item
-        const full = getBuiltinDaylightList(daylightPeriod())
-        const key = (img?: BackgroundImage | BackgroundVideo) => (img as BackgroundImage | undefined)?.urls?.full
-        const currentIdx = full.findIndex((img) => key(img) === key(list[0]))
-        const nextIdx = list.length > 1
-            ? full.findIndex((img) => key(img) === key(list[1]))
-            : (currentIdx + 1) % full.length
-        const start = nextIdx >= 0 ? nextIdx : 0
-        list = [...full.slice(start), ...full.slice(0, start)]
+        const useOnline = isOnlineEnhanceEnabled() && navigator.onLine
+        if (useOnline) {
+            const currentFull = (list[0] as BackgroundImage | undefined)?.urls?.full
+            const nextFull = (list[1] as BackgroundImage | undefined)?.urls?.full
+            const fresh = getCuratedPicsumList(true).filter((img) =>
+                img.urls.full !== currentFull && img.urls.full !== nextFull
+            )
+            const head = list.length > 1 ? [list[1] as BackgroundImage] : []
+            list = [...head, ...fresh]
+        } else {
+            // Built-in set is finite: rebuild the rotation instead of getting stuck on the last item
+            const full = getBuiltinDaylightList(daylightPeriod())
+            const key = (img?: BackgroundImage | BackgroundVideo) => (img as BackgroundImage | undefined)?.urls?.full
+            const currentIdx = full.findIndex((img) => key(img) === key(list[0]))
+            const nextIdx = list.length > 1
+                ? full.findIndex((img) => key(img) === key(list[1]))
+                : (currentIdx + 1) % full.length
+            const start = nextIdx >= 0 ? nextIdx : 0
+            list = [...full.slice(start), ...full.slice(0, start)]
+        }
     } else if (list.length > 1) {
         list.shift()
     }
@@ -504,7 +526,9 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
     applyBackground(list[0])
 
     if (list.length === 1 && backgrounds.type === 'images') {
-        list = getBuiltinDaylightList(daylightPeriod())
+        list = isOnlineEnhanceEnabled() && navigator.onLine
+            ? getCuratedPicsumList(true)
+            : getBuiltinDaylightList(daylightPeriod())
     } else if (list.length === 1 && navigator.onLine) {
         const json = await fetchNewBackgrounds(backgrounds)
 
@@ -723,6 +747,15 @@ function createImageItem(src: string, media: BackgroundImage, callback?: () => v
     })
 
     img.addEventListener('error', () => {
+        if (src.startsWith('https://picsum.photos/')) {
+            const fallback = getBuiltinDaylightList(daylightPeriod())[0]
+            if (fallback?.urls?.full) {
+                div.style.backgroundImage = `url(${fallback.urls.full})`
+                applyThemeColor(fallback, img)
+                updateCredits(fallback)
+                return
+            }
+        }
         document.dispatchEvent(new CustomEvent('addon-background-applied', { detail: { clear: true } }))
     })
 
@@ -1184,6 +1217,31 @@ function getAverageColor(img: HTMLImageElement): undefined | string {
         return rgbToHex(r, g, b)
     } catch (_error) {
         //...
+    }
+}
+
+export async function syncBackgroundOnlineMode(enabled: boolean): Promise<void> {
+    const sync = await storage.sync.get('backgrounds')
+    const local = await storage.local.get()
+    if (sync.backgrounds.type !== 'images') {
+        return
+    }
+    const collectionName = findCollectionName(sync.backgrounds, local)
+    const nextList = enabled && navigator.onLine ? getCuratedPicsumList(true) : getBuiltinDaylightList(daylightPeriod())
+    local.backgroundCollections ??= {}
+    local.backgroundCollections[collectionName] = nextList
+    local.backgroundLastChange = userDate().toString()
+    if (!enabled && sync.backgrounds.pausedImage?.urls?.full?.startsWith('https://picsum.photos/')) {
+        sync.backgrounds.pausedImage = nextList[0]
+        await storage.sync.set({ backgrounds: sync.backgrounds })
+    }
+    await storage.local.set({
+        backgroundCollections: local.backgroundCollections,
+        backgroundLastChange: local.backgroundLastChange,
+    })
+    applyBackground(nextList[0])
+    if (nextList[1]) {
+        publishUpcomingBackgrounds(nextList.slice(1, 4))
     }
 }
 

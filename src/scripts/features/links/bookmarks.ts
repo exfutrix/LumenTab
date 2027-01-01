@@ -1,5 +1,6 @@
 import { quickLinks, validateLink } from './index.ts'
-import { createMonogramSvgDataUri, getDirectFaviconUrl } from './favicon.ts'
+import { loadFaviconWithFallback } from './favicon.ts'
+import { isOnlineEnhanceEnabled } from '../../addons/addon-store.ts'
 import { isLink } from './helpers.ts'
 
 import { EXTENSION, PLATFORM } from '../../defaults.ts'
@@ -148,12 +149,9 @@ function createBookmarksDialog(): void {
 
             const url = new URL(bookmark.url)
 
-            const fallbackSvg = createMonogramSvgDataUri(bookmark.title, bookmark.url)
-            liImg.onerror = () => {
-                liImg.onerror = null
-                liImg.src = fallbackSvg
-            }
-            liImg.src = navigator.onLine ? (getDirectFaviconUrl(bookmark.url) || fallbackSvg) : fallbackSvg
+            loadFaviconWithFallback(liImg, bookmark.url, bookmark.title, {
+                onlineEnhance: isOnlineEnhanceEnabled(),
+            })
             liTitle.textContent = bookmark.title
             liUrl.textContent = url.href
                 .replace(url.protocol, '')

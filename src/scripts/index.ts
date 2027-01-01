@@ -26,6 +26,8 @@ import { userActions } from './events.ts'
 import { filterData } from './compatibility/apply.ts'
 import { storage } from './storage.ts'
 
+import { hasDataCollectionPermission } from './utils/permissions.ts'
+import { isOnlineEnhanceEnabled, setOnlineEnhanceEnabled } from './addons/addon-store.ts'
 import { BROWSER, CURRENT_VERSION, LOCAL_DEFAULT, PLATFORM, SYNC_DEFAULT, SYSTEM_OS } from './defaults.ts'
 import './addons/group-switch.ts'
 import './addons/widgets-overlay.ts'
@@ -68,6 +70,10 @@ async function startup(): Promise<void> {
         // <!> must delete old keys before upgrading storage
         await storage.sync.clear()
         await storage.sync.set(sync)
+    }
+
+    if (isOnlineEnhanceEnabled() && !(await hasDataCollectionPermission('websiteActivity'))) {
+        setOnlineEnhanceEnabled(false)
     }
 
     await setTranslationCache(sync.lang, local)

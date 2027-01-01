@@ -91,6 +91,18 @@
     <p class="tooltiptext dropdown tthidesettingsicon">
         <span id="lbl_settings-icon-tip">When turned off, clicking the bottom-right corner will still open settings.</span>
     </p>
+
+    <hr />
+
+    <div class="online-enhance wrapper">
+        <label id="lbl_online-enhance" for="i_online-enhance">Online enhancements</label>
+        <input id="i_online-enhance" class="switch" type="checkbox" />
+    </div>
+
+    <div id="online-enhance-details" class="addon-set-hint">
+        <div id="lbl_online-enhance-wallpapers">• Online wallpapers: curated landscape photos from Picsum (Unsplash) with photographer credits.</div>
+        <div id="lbl_online-enhance-icons">• Online icons: fetches site favicons via DuckDuckGo icon service (sends site domain, cached locally).</div>
+    </div>
 </div>
 
 <div class="settings-title" id="searchbar_title">
@@ -1713,7 +1725,7 @@
         </div>
 
         <p class="tooltiptext dropdown ttfontfamily">
-            <span class="trn">These fonts come from Fontsource.</span>
+            <span id="lbl_font-system-hint">You can type any installed system font name directly, or pick a curated web font from the list.</span>
             <a class="trn" href="https://fontsource.org/" rel="noreferrer noopener" target="_blank">Preview fonts</a>
         </p>
 

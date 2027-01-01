@@ -1,13 +1,18 @@
 import { darkmode, favicon, pageControl, tabTitle, textShadow } from './features/others.ts'
 import { customFont, fontIsAvailableInSubset, systemfont } from './features/fonts.ts'
-import { backgroundUpdate, initBackgroundOptions, toggleMuteStatus } from './features/backgrounds/index.ts'
+import {
+    backgroundUpdate,
+    initBackgroundOptions,
+    syncBackgroundOnlineMode,
+    toggleMuteStatus,
+} from './features/backgrounds/index.ts'
 import { buildBackgroundUrls, parseUrlList } from './features/backgrounds/urls.ts'
 import { initGroups } from './features/links/groups.ts'
 import { synchronization } from './features/synchronization/index.ts'
 import { moveElements } from './features/move/index.ts'
 import { hideElements } from './features/hide.ts'
 import { linksImport } from './features/links/bookmarks.ts'
-import { quickLinks } from './features/links/index.ts'
+import { quickLinks, refreshAutoLinkIcons } from './features/links/index.ts'
 import { searchbar } from './features/searchbar.ts'
 import { weather } from './features/weather/index.ts'
 import { quotes } from './features/quotes.ts'
@@ -21,7 +26,7 @@ import { colorInput, fadeOut, inputThrottle, turnRefreshButton, webkitRangeTrack
 import { BROWSER, EXTENSION, IS_MOBILE, PLATFORM, SYNC_DEFAULT } from './defaults.ts'
 import { toggleTraduction, tradThis, traduction, translateAriaLabels } from './utils/translations.ts'
 import { settingsNotifications } from './utils/notifications.ts'
-import { getPermissions } from './utils/permissions.ts'
+import { getPermissions, requestDataCollectionPermission } from './utils/permissions.ts'
 import { opacityFromHex } from './shared/generic.ts'
 import { loadCallbacks } from './utils/onsettingsload.ts'
 import { getLangForSite } from './utils/translations.ts'
@@ -37,6 +42,8 @@ import {
     clearSpotlightFrecency,
     getExportableAddonConfig,
     importAddonConfig,
+    isOnlineEnhanceEnabled,
+    setOnlineEnhanceEnabled,
 } from './addons/addon-store.ts'
 import { showAddonToast } from './addons/addon-toast.ts'
 import { addonText } from './addons/addon-i18n.ts'
@@ -320,6 +327,7 @@ function initOptionsValues(data: Sync, local: Local): void {
     const { weatherOn, greetingsOn } = resolveMainSectionSwitches(data)
 
     setCheckbox('i_settingshide', !(data.hide?.settingsicon ?? false))
+    setCheckbox('i_online-enhance', isOnlineEnhanceEnabled())
     setCheckbox('i_background-credits', data.hide?.credits === false)
     setCheckbox('i_background-mute-videos', data.backgrounds.mute ?? true)
     setCheckbox('i_quicklinks', data.quicklinks)
@@ -512,6 +520,30 @@ function initOptionsEvents(): void {
 
     onclickdown(paramId('i_settingshide'), (_, target) => {
         hideElements({ settingsicon: !target.checked }, { isEvent: true })
+    })
+
+    paramId('i_online-enhance').addEventListener('change', async function (this: HTMLInputElement): Promise<void> {
+        if (this.checked) {
+            const granted = await requestDataCollectionPermission('websiteActivity')
+            if (!granted) {
+                this.checked = false
+                showAddonToast(
+                    addonText(
+                        '未授权数据传输，已保持关闭',
+                        'Data permission denied — online enhancements kept off',
+                    ),
+                )
+                return
+            }
+            setOnlineEnhanceEnabled(true)
+            await syncBackgroundOnlineMode(true)
+            refreshAutoLinkIcons()
+            return
+        }
+
+        setOnlineEnhanceEnabled(false)
+        await syncBackgroundOnlineMode(false)
+        refreshAutoLinkIcons()
     })
 
     onclickdown(paramId('i_background-credits'), (_, target) => {

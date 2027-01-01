@@ -40,6 +40,9 @@ export interface AddonConfig {
         frecency: Record<string, FrecencyEntry>
         onboarded?: boolean
     }
+    onlineEnhance: {
+        enabled: boolean
+    }
 }
 
 export const ADDON_CONFIG_KEY = 'lumentab-addons-v1'
@@ -79,6 +82,9 @@ export function createDefaultAddonConfig(): AddonConfig {
         spotlight: {
             frecency: {},
             onboarded: false,
+        },
+        onlineEnhance: {
+            enabled: false,
         },
     }
 }
@@ -221,6 +227,7 @@ function sanitizeAddonConfig(raw: unknown): AddonConfig {
     }
     const groupRaw = isRecord(raw.groupSwitch) ? raw.groupSwitch : undefined
     const spotlightRaw = isRecord(raw.spotlight) ? raw.spotlight : undefined
+    const onlineRaw = isRecord(raw.onlineEnhance) ? raw.onlineEnhance : undefined
     return {
         version: 1,
         groupSwitch: {
@@ -231,6 +238,9 @@ function sanitizeAddonConfig(raw: unknown): AddonConfig {
         spotlight: {
             frecency: sanitizeFrecencyMap(spotlightRaw?.frecency),
             onboarded: spotlightRaw?.onboarded === true,
+        },
+        onlineEnhance: {
+            enabled: onlineRaw?.enabled === true,
         },
     }
 }
@@ -322,6 +332,16 @@ export function setOklchSnapshot(meta: OklchPaletteMeta | null, emitEvent = fals
     writeAddonConfig(config, emitEvent)
 }
 
+export function isOnlineEnhanceEnabled(): boolean {
+    return readAddonConfig().onlineEnhance.enabled
+}
+
+export function setOnlineEnhanceEnabled(enabled: boolean): void {
+    const config = readAddonConfig()
+    config.onlineEnhance = { enabled: Boolean(enabled) }
+    writeAddonConfig(config, true)
+}
+
 export function normalizeFrecencyKey(url: string): string {
     try {
         return new URL(url).href
@@ -402,6 +422,9 @@ export function importAddonConfig(raw: unknown): boolean {
                     : current.spotlight.onboarded,
             }
             : current.spotlight,
+        onlineEnhance: isRecord(raw.onlineEnhance) && typeof raw.onlineEnhance.enabled === 'boolean'
+            ? { enabled: raw.onlineEnhance.enabled }
+            : current.onlineEnhance,
     }
     writeAddonConfig(next, true)
     return true
