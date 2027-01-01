@@ -345,6 +345,10 @@ function syncLabels(): void {
         showBgBtn.title = label
         showBgBtn.setAttribute('aria-label', label)
     }
+    const bgCreditsLabel = document.getElementById('lbl_background-credits')
+    if (bgCreditsLabel) {
+        bgCreditsLabel.textContent = addonText('显示壁纸作者信息', 'Show wallpaper credit')
+    }
     for (const def of TAB_DEFS) {
         const btn = tabButtons.get(def.id)
         if (btn) btn.textContent = addonText(def.zh, def.en)

@@ -138,7 +138,9 @@ export const SYNC_DEFAULT: Sync = {
     announcements: 'major',
     review: 0,
     css: '',
-    hide: {},
+    hide: {
+        credits: true,
+    },
     linkstyle: 'medium',
     linktitles: true,
     linkbackgrounds: true,

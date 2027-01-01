@@ -301,6 +301,7 @@ function initOptionsValues(data: Sync, local: Local): void {
 
     setCheckbox('i_showall', data.showall)
     setCheckbox('i_settingshide', data.hide?.settingsicon ?? false)
+    setCheckbox('i_background-credits', data.hide?.credits === false)
     setCheckbox('i_background-mute-videos', data.backgrounds.mute ?? true)
     setCheckbox('i_quicklinks', data.quicklinks)
     setCheckbox('i_linkgroups', data?.linkgroups?.on)
@@ -503,6 +504,10 @@ function initOptionsEvents(): void {
 
     onclickdown(paramId('i_settingshide'), (_, target) => {
         hideElements({ settingsicon: target.checked }, { isEvent: true })
+    })
+
+    onclickdown(paramId('i_background-credits'), (_, target) => {
+        hideElements({ credits: !target.checked }, { isEvent: true })
     })
 
     // Quick links

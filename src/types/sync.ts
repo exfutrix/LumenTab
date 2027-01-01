@@ -80,6 +80,7 @@ export interface Hide {
     weatherdesc?: boolean
     weathericon?: boolean
     settingsicon?: boolean
+    credits?: boolean
 }
 
 export interface Backgrounds {

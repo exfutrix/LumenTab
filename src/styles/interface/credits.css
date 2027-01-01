@@ -25,6 +25,10 @@
     pointer-events: all;
 }
 
+#credit-container.he_hidden {
+    display: none;
+}
+
 #credit-container.shown:hover .exif,
 #credit-container.shown:hover .save {
     opacity: 1;

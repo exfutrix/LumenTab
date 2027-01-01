@@ -10,6 +10,10 @@
     max-height: 70px;
 }
 
+#background-credits-option.shown {
+    max-height: 70px;
+}
+
 #solid_options.shown {
     max-height: 400px;
 }

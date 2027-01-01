@@ -934,6 +934,7 @@ export function initBackgroundOptions(sync: Sync, local: Local): void {
 function handleBackgroundOptions(backgrounds: Backgrounds): void {
     const type = backgrounds.type
     const withVideos = type === 'videos' || type === 'files' || type === 'urls'
+    const withCredits = type === 'images' || type === 'videos'
 
     document.getElementById('local_options')?.classList.toggle('shown', type === 'files')
     document.getElementById('solid_options')?.classList.toggle('shown', type === 'color')
@@ -942,6 +943,7 @@ function handleBackgroundOptions(backgrounds: Backgrounds): void {
     document.getElementById('background-freq-option')?.classList.toggle('shown', type !== 'color')
     document.getElementById('background-filters-options')?.classList.toggle('shown', type !== 'color')
     document.getElementById('background-video-sound-options')?.classList.toggle('shown', withVideos)
+    document.getElementById('background-credits-option')?.classList.toggle('shown', withCredits)
 
     handleTextureOptions(backgrounds)
     handleProviderOptions(backgrounds)

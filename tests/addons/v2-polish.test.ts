@@ -43,6 +43,7 @@ import {
 } from '../../src/scripts/addons/group-switch.ts'
 import { formatWeatherCompactParts, localizeWeatherDescription } from '../../src/scripts/features/weather/display.ts'
 import { formatAutoDate } from '../../src/scripts/features/clock/date.ts'
+import { resolveInitialHide } from '../../src/scripts/features/hide.ts'
 import {
     ACTIVE_FRAME_MS,
     computeCrossfadeAlpha,
@@ -1269,4 +1270,24 @@ Deno.test('Layout polish A1 + B: dynamic max-row slot, zh weather fallback, comp
     const reqTs = await Deno.readTextFile(new URL('../../src/scripts/features/weather/request.ts', import.meta.url))
     assertEquals(reqTs.includes("document.getElementById('current-desc')"), true)
     assertEquals(reqTs.includes("weatherdom?.classList.add('is-offline')"), true)
+})
+
+Deno.test('Wallpaper credits toggle: default hidden on fresh and legacy profiles, explicit false shows', async () => {
+    assertEquals(SYNC_DEFAULT.hide?.credits, true)
+    assertEquals(resolveInitialHide(undefined).credits, true)
+    assertEquals(resolveInitialHide({}).credits, true)
+    assertEquals(resolveInitialHide({ greetings: true }).credits, true)
+    assertEquals(resolveInitialHide({ credits: false }).credits, false)
+
+    const indexHtml = await Deno.readTextFile(new URL('../../src/index.html', import.meta.url))
+    assertEquals(indexHtml.includes('id="credit-container" class="he_hidden" data-hide="credits"'), true)
+
+    const creditsCss = await Deno.readTextFile(new URL('../../src/styles/interface/credits.css', import.meta.url))
+    assertEquals(creditsCss.includes('#credit-container.he_hidden'), true)
+
+    const dropdownsCss = await Deno.readTextFile(new URL('../../src/styles/settings/dropdowns.css', import.meta.url))
+    assertEquals(dropdownsCss.includes('#background-credits-option.shown'), true)
+
+    const settingsHtml = await Deno.readTextFile(new URL('../../src/settings.html', import.meta.url))
+    assertEquals(settingsHtml.includes('id="i_background-credits"'), true)
 })
