@@ -20,7 +20,9 @@
 
 #quote {
     font-size: 1.5em;
-    line-height: 1.5em;
+    line-height: 1.55;
+    letter-spacing: 0.02em;
+    opacity: 0.92;
     max-height: 9em;
     margin-bottom: 0.75em;
     overflow-y: clip;
@@ -34,5 +36,5 @@
 }
 
 #author.always-on {
-    opacity: 1;
+    opacity: 0.72;
 }

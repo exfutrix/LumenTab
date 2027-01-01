@@ -225,6 +225,12 @@ dialog#contextmenu #background-actions button:disabled {
     }
 }
 
+@media (prefers-reduced-motion: reduce) {
+    .spin path:last-child {
+        animation: none;
+    }
+}
+
 #pomodoro-info {
     display: none;
     flex-direction: column;

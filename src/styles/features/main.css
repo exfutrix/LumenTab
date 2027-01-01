@@ -9,6 +9,7 @@
 #greetings {
     font-size: var(--greeting-size);
     font-weight: inherit;
+    letter-spacing: 0.02em;
     margin: 0;
     width: 100%;
     min-width: 300px;
@@ -50,6 +51,9 @@
 #weather.is-offline #tempContainer,
 #weather.is-offline #current-temp-a,
 #weather.is-offline #forecast,
+#weather.is-needs-city #tempContainer,
+#weather.is-needs-city #current-temp-a,
+#weather.is-needs-city #forecast,
 #greetings.he_hidden,
 #weather:has(#description.he_hidden):has(#tempContainer.he_hidden),
 #description.he_hidden,
@@ -69,7 +73,7 @@
     min-height: 0;
 }
 
-#weather:not(.is-offline):not(:has(#tempContainer.he_hidden)) #description:not(.he_hidden)::before {
+#weather:not(.is-offline):not(.is-needs-city):not(:has(#tempContainer.he_hidden)) #description:not(.he_hidden)::before {
     content: '·';
     margin-inline: 0.45em;
     opacity: 0.55;
@@ -109,13 +113,13 @@
     display: none;
 }
 
-#weather:not(.is-offline):has(#tempContainer.he_hidden) #current-temp-a:not(:empty)::after {
+#weather:not(.is-offline):not(.is-needs-city):has(#tempContainer.he_hidden) #current-temp-a:not(:empty)::after {
     content: '·';
     margin-inline: 0.45em;
     opacity: 0.55;
 }
 
-#weather:not(.is-offline) #current-b:not(:empty)::before {
+#weather:not(.is-offline):not(.is-needs-city) #current-b:not(:empty)::before {
     content: '·';
     margin-inline: 0.45em;
     opacity: 0.55;
@@ -136,7 +140,7 @@
     align-items: center;
 }
 
-#weather:not(.is-offline) #forecast.shown::before {
+#weather:not(.is-offline):not(.is-needs-city) #forecast.shown::before {
     content: '·';
     margin-inline: 0.45em;
     opacity: 0.55;

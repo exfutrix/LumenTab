@@ -202,7 +202,10 @@ function settingsToggle(event?: CustomEvent): void {
         // starts scrolling only once the settings have been rendered (otherwise starts full animation again even if unnecessary)
         requestAnimationFrame(() => {
             setTimeout(() => {
-                target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                target.scrollIntoView({
+                    behavior: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+                    block: 'start',
+                })
             }, 0)
         })
     }
@@ -1558,6 +1561,7 @@ async function saveImportFile(): Promise<void> {
     a.setAttribute('tabindex', '-1')
     a.setAttribute('download', `lumentab-${appVersion} ${yyyymmdd} ${hhmmss}.json`)
     a.click()
+    setTimeout(() => URL.revokeObjectURL(href), 30000)
 }
 
 function loadImportFile(target: HTMLInputElement): void {

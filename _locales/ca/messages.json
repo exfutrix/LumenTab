@@ -1,10 +1,10 @@
 {
     "extensionName": {
-        "message": "LumenTab · Nova Aba Minimalista",
+        "message": "LumenTab · Nova pestanya minimalista",
         "description": "extension name"
     },
     "extensionDesc": {
-        "message": "Uma nova aba bonita e personalizável inspirada no iOS, pensada para uma experiência de navegação calma e focada.",
+        "message": "Una nova pestanya bonica i personalitzable inspirada en iOS, pensada per a una navegació tranquil·la i enfocada.",
         "description": "extension description"
     }
 }

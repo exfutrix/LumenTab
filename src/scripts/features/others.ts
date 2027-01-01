@@ -111,8 +111,13 @@ export function darkmode(value: 'auto' | 'system' | 'enable' | 'disable', isEven
         return
     }
 
-    mediaQuery.addEventListener('change', handleThemeChange)
+    if (!mediaListenerBound) {
+        mediaListenerBound = true
+        mediaQuery.addEventListener('change', handleThemeChange)
+    }
 }
+
+let mediaListenerBound = false
 
 function handleThemeChange(event: MediaQueryListEvent): void {
     if (currentThemeMode === 'system') {

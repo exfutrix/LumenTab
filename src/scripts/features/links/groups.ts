@@ -24,10 +24,14 @@ export function initGroups(data: Sync, init?: true): void {
 
     // navigating through groups with scroll wheel
     if (data.advanced.mouseWheelOnGroups) {
-        document.querySelector('#link-mini')?.addEventListener('wheel', (event) => {
-            changeGroup(event)
-            event.preventDefault()
-        }, { passive: false })
+        const mini = document.querySelector<HTMLElement>('#link-mini')
+        if (mini && !mini.dataset.wheelBound) {
+            mini.dataset.wheelBound = 'true'
+            mini.addEventListener('wheel', (event) => {
+                changeGroup(event)
+                event.preventDefault()
+            }, { passive: false })
+        }
     }
 }
 

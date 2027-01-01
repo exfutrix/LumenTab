@@ -524,6 +524,11 @@ function mountSettingsChrome(): void {
 
     headerEl.append(topbar, tabsEl, searchWrap)
 
+    if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => placeTabCapsule(false))
+        ro.observe(tabsEl)
+    }
+
     emptyEl = document.createElement('p')
     emptyEl.className = 'addon-set-empty'
     emptyEl.hidden = true

@@ -563,7 +563,7 @@ function addThumbnailImage(id: string, local: Local, data: LocalFileData): void 
         setTimeout(() => btn.classList.remove('loaded'), 2)
     })
 
-    mediaFromFiles(id, local, data).then((image) => {
+    mediaFromFiles(id, local, data, undefined, true).then((image) => {
         const { format, urls } = image
 
         btn.dataset.format = format
@@ -681,6 +681,7 @@ export async function mediaFromFiles(
     local: Local,
     data?: LocalFileData,
     metadata?: BackgroundFile,
+    onlySmall = false,
 ): Promise<Background> {
     metadata ??= local.backgroundFiles[id]
 
@@ -692,8 +693,8 @@ export async function mediaFromFiles(
 
         htmlvideo.remove()
 
-        const videoUrl = URL.createObjectURL(data.full)
         const thumbnailUrl = URL.createObjectURL(data.small)
+        const videoUrl = onlySmall ? thumbnailUrl : URL.createObjectURL(data.full)
 
         const video: BackgroundVideo = {
             format: 'video',
@@ -710,9 +711,10 @@ export async function mediaFromFiles(
         return video
     } //
     else {
+        const smallUrl = URL.createObjectURL(data.small)
         const urls = {
-            full: URL.createObjectURL(data.full),
-            small: URL.createObjectURL(data.small),
+            full: onlySmall ? smallUrl : URL.createObjectURL(data.full),
+            small: smallUrl,
         }
 
         const image: BackgroundImage = {
@@ -746,6 +748,7 @@ function getSelection(): string[] {
 // Video
 
 export function setCurrentVideo(src: string, fade: number, playback: number): VideoLooper {
+    currentVideoLooper?.remove()
     currentVideoLooper = new VideoLooper(src, fade, playback)
     return currentVideoLooper
 }

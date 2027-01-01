@@ -25,6 +25,12 @@
     animation: spin 600ms linear infinite;
     background-image: url('../../assets/labels/spinner.svg');
 }
+
+@media (prefers-reduced-motion: reduce) {
+    .network-form.load span::after {
+        animation: none;
+    }
+}
 .network-form.warn span::after {
     background-image: url('../../assets/labels/info.svg');
 }

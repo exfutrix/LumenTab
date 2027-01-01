@@ -65,6 +65,10 @@ export function turnRefreshButton(event: Event, canTurn: boolean): void {
     if (target.tagName !== 'svg' && target.firstElementChild) target = target.firstElementChild
     if (target.tagName !== 'svg' && target.firstElementChild) target = target.firstElementChild
 
+    if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        return
+    }
+
     target?.animate(
         canTurn
             ? [{ transform: 'rotate(360deg)' }]
@@ -74,6 +78,11 @@ export function turnRefreshButton(event: Event, canTurn: boolean): void {
 }
 
 export function fadeOut(): void {
+    if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        location.reload()
+        return
+    }
+
     const dominterface = document.getElementById('interface') as HTMLElement
     dominterface.click()
     dominterface.style.transition = 'opacity .4s'

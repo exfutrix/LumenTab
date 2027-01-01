@@ -141,15 +141,17 @@ export async function compressAsBlob(elem: Blob | string, options: CompressOptio
 export async function compressAsDataUri(elem: Blob | string, options: CompressOptions): Promise<string> {
     const type = options.type ?? 'jpeg'
     const q = options.q ?? 1.0
+    const objectUrl = typeof elem === 'object' ? URL.createObjectURL(elem) : null
 
-    if (typeof elem === 'object') {
-        elem = URL.createObjectURL(elem)
+    try {
+        const src = objectUrl ?? (elem as string)
+        const canvas = await loadOnCanvas(src, options)
+        return canvas.toDataURL(`image/${type}`, q)
+    } finally {
+        if (objectUrl) {
+            URL.revokeObjectURL(objectUrl)
+        }
     }
-
-    const canvas = await loadOnCanvas(elem, options)
-    const uri = canvas.toDataURL(`image/${type}`, q)
-
-    return uri
 }
 
 export async function svgToText(file: File): Promise<string> {

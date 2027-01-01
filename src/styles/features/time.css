@@ -49,6 +49,8 @@
     line-height: 1em;
     font-weight: 200;
     font-weight: var(--font-weight-clock);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
     direction: ltr;
 }
 

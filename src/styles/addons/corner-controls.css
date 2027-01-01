@@ -26,7 +26,9 @@
 #addon-widget-dock button {
     border-radius: 14px;
     color: rgb(var(--font-color));
-    opacity: 0.72;
+    opacity: 0.86;
+    background: rgb(255 255 255 / 0.07);
+    border-color: rgb(255 255 255 / 0.12);
 }
 
 #show-settings button svg,

@@ -27,7 +27,7 @@
 | 指标 | 基线（方案 1 实测） | 目标 | 护栏 | 测量方法 |
 |---|---|---|---|---|
 | `deno task types` | 通过，`1.98s` | 保持通过 | 不通过不合并 | 本地/CI 实跑记录耗时 |
-| `deno task test` | **49 passed** (22 steps), 0 failed，`5s`（0971da81: 41；7d16bbb8: 47） | 只增不减 | passed 数不得下降，failed 必须为 0 | 同上；删测试须说明理由 |
+| `deno task test` | **67 passed** (23 steps), 0 failed，`5s`（0971da81: 41；7d16bbb8: 47；方案1: 49；Wave 1: 62；Wave 2: 64；Wave 3: 66；Wave 4: 67） | 只增不减 | passed 数不得下降，failed 必须为 0 | 同上；删测试须说明理由 |
 | `deno task build` | 通过，`0.77s`（chrome/firefox/edge/online 四目标全过） | 保持通过 | 四个目标全过 | 同上 |
 | 默认权限面 | 三份 manifest 仅 `["storage"]`；bookmarks/topSites/search/tabs 在 optional；Alt+Q 注册 | 保持 | **默认权限不得新增**；无 host_permissions/content_scripts | 读三份 manifest + 构建产物核对 |
 | 分包体积 | main.js 51.9KB、spotlight chunk 42.8KB、soundscape 31.1KB、raindrop-fx 212.7KB 独立文件（release/chrome 实测） | 首屏不增长 | raindrop-fx/ambient-audio 不得进 main.js 与 spotlight chunk；新增重型模块必须独立 chunk | 构建后查 release 产物大小与特征串 |

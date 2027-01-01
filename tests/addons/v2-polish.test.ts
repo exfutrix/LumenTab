@@ -1699,3 +1699,25 @@ Deno.test('Wave 3: bonjourr.fr runtime decoupled — local wallpapers, Open-Mete
         )
     }
 })
+
+Deno.test('Wave 4: Catalan locale fixed, settings.html label targets valid, editlink.css removed, potato zero-blur complete', async () => {
+    const caMsg = JSON.parse(await Deno.readTextFile(new URL('../../_locales/ca/messages.json', import.meta.url)))
+    assertEquals(caMsg.extensionName?.message?.includes('Nova pestanya'), true)
+    assertEquals(caMsg.extensionName?.message?.includes('Nova Aba'), false)
+    assertEquals((caMsg.extensionDesc?.message ?? '').length <= 132, true)
+
+    const settingsHtml = await Deno.readTextFile(new URL('../../src/settings.html', import.meta.url))
+    const ids = new Set([...settingsHtml.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))
+    const brokenLabels = [...settingsHtml.matchAll(/<label\b[^>]*\bfor="([^"]+)"/g)]
+        .map((m) => m[1])
+        .filter((targetId) => !ids.has(targetId))
+    assertEquals(brokenLabels, [], `Broken <label for> IDs in settings.html: ${brokenLabels.join(', ')}`)
+
+    const styleCss = await Deno.readTextFile(new URL('../../src/styles/style.css', import.meta.url))
+    assertEquals(styleCss.includes('editlink.css'), false)
+
+    const globalCss = await Deno.readTextFile(new URL('../../src/styles/_global.css', import.meta.url))
+    assertEquals(globalCss.includes('body.potato #contextmenu'), true)
+    assertEquals(globalCss.includes('.link-icon'), true)
+    assertEquals(globalCss.includes('#supporters-modal'), false)
+})

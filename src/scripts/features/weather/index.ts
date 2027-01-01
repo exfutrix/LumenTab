@@ -59,6 +59,10 @@ export function weather(init?: WeatherInit, update?: WeatherUpdate): void {
 
         pollingInterval = setInterval(async () => {
             const sync = await storage.sync.get(['weather', 'hide', 'main'])
+            const isHidden = !sync.main || (sync.hide?.weatherdesc && sync.hide?.weathericon)
+            if (isHidden) {
+                return
+            }
             const local = await storage.local.get('lastWeather')
             weatherCacheControl(sync.weather, local.lastWeather)
         }, 1200000) // 20min
