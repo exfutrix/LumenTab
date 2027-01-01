@@ -1,7 +1,7 @@
 import { addGroup, changeGroupTitle, deleteGroup, initGroups, moveGroups, toggleGroups } from './groups.ts'
 import { initBookmarkSync, syncBookmarks } from './bookmarks.ts'
 import { openContextMenu } from '../contextmenu.ts'
-import { createMonogramSvgDataUri } from './favicon.ts'
+import { createMonogramSvgDataUri, getAppleTouchFallback } from './favicon.ts'
 import { storeIconFile } from './fileicons.ts'
 import { folderClick } from './folders.ts'
 import { startDrag } from './drag.ts'
@@ -383,9 +383,13 @@ function createIcons(local: Local): void {
         } else if (!navigator.onLine && /^https?:\/\//i.test(url)) {
             img.src = fallbackSvg
         } else {
+            const touch = getAppleTouchFallback(url)
             img.onerror = () => {
-                img.onerror = null
-                img.src = fallbackSvg
+                img.onerror = () => {
+                    img.onerror = null
+                    img.src = fallbackSvg
+                }
+                img.src = touch || fallbackSvg
             }
             img.src = url
         }

@@ -242,6 +242,9 @@ function assets(platform: Platform): void {
     if (existsSync(`${source}/wallpapers`)) {
         copyDir(`${source}/wallpapers`, `${target}/wallpapers`)
     }
+    if (existsSync(`${source}/brands`)) {
+        copyDir(`${source}/brands`, `${target}/brands`)
+    }
 }
 
 function manifests(platform: Platform): void {

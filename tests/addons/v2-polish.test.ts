@@ -1631,7 +1631,11 @@ Deno.test('Wave 2: font CSS sanitization, serve MIME lookup, help-mode archive, 
 
 Deno.test('Wave 3: bonjourr.fr runtime decoupled — local wallpapers, Open-Meteo, bilingual quotes, local favicons & icons', async () => {
     // 1. Direct favicon strips pathname; monogram SVG escapes XML safely
-    assertEquals(getDirectFaviconUrl('https://github.com/exfutrix/LumenTab?tab=code'), 'https://github.com/favicon.ico')
+    assertEquals(
+        getDirectFaviconUrl('https://example.org/exfutrix/LumenTab?tab=code'),
+        'https://example.org/favicon.ico',
+    )
+    assertEquals(getDirectFaviconUrl('https://github.com/exfutrix/LumenTab'), 'src/assets/brands/github.png')
     assertEquals(getDirectFaviconUrl('javascript:alert(1)'), '')
     const svgUri = createMonogramSvgDataUri('<A&B>', 'https://example.com/private')
     assertEquals(svgUri.startsWith('data:image/svg+xml;charset=utf-8,'), true)

@@ -13,9 +13,67 @@ const MONOGRAM_PALETTE = [
     '#ef4444',
 ] as const
 
+// hostname suffix -> bundled file in src/assets/brands (filled by tasks/fetch-brand-icons.ts)
+export const BUNDLED_BRAND_ICONS: Record<string, string> = {
+    'chatgpt.com': 'chatgpt.png',
+    'openai.com': 'chatgpt.png',
+    'gemini.google.com': '',
+    'claude.ai': 'claude.png',
+    'grok.com': 'grok.png',
+    'deepseek.com': 'deepseek.png',
+    'perplexity.ai': 'perplexity.png',
+    'kimi.com': 'kimi.png',
+    'kimi.ai': 'kimi.png',
+    'moonshot.cn': 'kimi.png',
+    'doubao.com': 'doubao.png',
+    'yuanbao.tencent.com': 'yuanbao.png',
+    'chatglm.cn': 'chatglm.ico',
+    'copilot.microsoft.com': 'copilot.ico',
+    'github.com': 'github.png',
+    'youtube.com': 'youtube.png',
+    'bilibili.com': 'bilibili.png',
+    'google.com': 'google.ico',
+    'baidu.com': 'baidu.png',
+    'zhihu.com': 'zhihu.png',
+    'wikipedia.org': 'wikipedia.png',
+    'x.com': 'x.png',
+    'twitter.com': 'x.png',
+    'reddit.com': 'reddit.png',
+    'notion.so': 'notion.png',
+    'figma.com': 'figma.png',
+    'stackoverflow.com': 'stackoverflow.png',
+    'weibo.com': 'weibo.ico',
+    'taobao.com': 'taobao.png',
+    'netflix.com': 'netflix.png',
+    'twitch.tv': 'twitch.png',
+    'linkedin.com': 'linkedin.ico',
+}
+
+export function getBundledIconUrl(rawUrl: string, files: Record<string, string> = BUNDLED_BRAND_ICONS): string {
+    try {
+        const host = new URL(rawUrl).hostname.toLowerCase()
+        // longest suffix wins so gemini.google.com beats google.com
+        const keys = Object.keys(files).sort((a, b) => b.length - a.length)
+        const hit = keys.find((k) => host === k || host.endsWith(`.${k}`))
+        return hit && files[hit] ? `src/assets/brands/${files[hit]}` : ''
+    } catch {
+        return ''
+    }
+}
+
+/** Second-chance icon when /favicon.ico fails: the site's apple-touch-icon (same origin, no extra permission). */
+export function getAppleTouchFallback(faviconUrl: string): string {
+    const match = /^(https?:\/\/[^/]+)\/favicon\.ico(\?.*)?$/i.exec(faviconUrl)
+    return match ? `${match[1]}/apple-touch-icon.png` : ''
+}
+
 export function getDirectFaviconUrl(rawUrl: string, refresh?: number): string {
     if (!isSafeHttpUrl(rawUrl)) {
         return ''
+    }
+    const bundled = getBundledIconUrl(rawUrl)
+    if (bundled) {
+        return bundled
     }
     try {
         const parsed = new URL(rawUrl)
