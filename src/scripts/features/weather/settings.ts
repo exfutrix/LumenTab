@@ -163,6 +163,16 @@ async function updateGeolocation(geol: string, weather: Weather, lastWeather?: L
     if (geol === 'precise') {
         if (!(await getGeolocation('precise'))) {
             geolForm.warn('Cannot get precise location')
+            const geolSel = document.getElementById('i_geol') as HTMLSelectElement | null
+            if (geolSel) {
+                geolSel.value = weather.geolocation
+            }
+            showAddonToast(
+                addonText(
+                    '无法获取精确定位，已保留原定位方式',
+                    'Unable to get precise location — kept previous setting',
+                ),
+            )
             return
         }
     }
@@ -176,11 +186,16 @@ async function updateGeolocation(geol: string, weather: Weather, lastWeather?: L
         return
     }
 
-    const newWeather = (await requestNewWeather(weather, lastWeather)) ?? lastWeather
+    try {
+        const newWeather = (await requestNewWeather(weather, lastWeather)) ?? lastWeather
 
-    if (newWeather) {
-        storage.local.set({ lastWeather: newWeather })
-        displayWeather(weather, newWeather)
+        if (newWeather) {
+            storage.local.set({ lastWeather: newWeather })
+            displayWeather(weather, newWeather)
+        }
+    } catch {
+        geolForm.warn(tradThis('Cannot reach weather service'))
+        showAddonToast(addonText('暂无法获取天气，请检查网络连接', 'Unable to fetch weather — check connection'))
     }
 
     geolForm.accept()

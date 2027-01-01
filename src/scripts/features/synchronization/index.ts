@@ -1,4 +1,6 @@
 import { findGistId, isGistTokenValid, retrieveGist, sendGist, setGistStatus } from './gist.ts'
+import { buildBackgroundUrls, parseUrlList } from '../backgrounds/urls.ts'
+import { filterData } from '../../compatibility/apply.ts'
 import { isDistantUrlValid, receiveFromURL } from './url.ts'
 import { onSettingsLoad } from '../../utils/onsettingsload.ts'
 import { networkForm } from '../../shared/form.ts'
@@ -50,7 +52,15 @@ async function updateSyncOption(update: SyncUpdate): Promise<void> {
                     importAddonConfig(incoming.lumentabAddons)
                     delete incoming.lumentabAddons
                 }
-                await storage.sync.set(incoming)
+                const merged = filterData('import', data, incoming)
+                await storage.sync.clear()
+                await storage.sync.set(merged)
+                if (merged.backgrounds?.type === 'urls') {
+                    const urls = parseUrlList(merged.backgrounds.urls ?? '')
+                    if (urls.length > 0) {
+                        storage.local.set({ backgroundUrls: buildBackgroundUrls(urls) })
+                    }
+                }
                 fadeOut()
             } catch (err) {
                 gistsyncform.warn(err as string)
@@ -66,7 +76,15 @@ async function updateSyncOption(update: SyncUpdate): Promise<void> {
                     importAddonConfig(incoming.lumentabAddons)
                     delete incoming.lumentabAddons
                 }
-                await storage.sync.set(incoming)
+                const merged = filterData('import', data, incoming)
+                await storage.sync.clear()
+                await storage.sync.set(merged)
+                if (merged.backgrounds?.type === 'urls') {
+                    const urls = parseUrlList(merged.backgrounds.urls ?? '')
+                    if (urls.length > 0) {
+                        storage.local.set({ backgroundUrls: buildBackgroundUrls(urls) })
+                    }
+                }
                 fadeOut()
             } catch (err) {
                 urlsyncform.warn(err as string)

@@ -4,6 +4,7 @@ import { onSettingsLoad } from '../utils/onsettingsload.ts'
 import { tradThis } from '../utils/translations.ts'
 import { tabTitle } from './others.ts'
 import { storage } from '../storage.ts'
+import { toggleSettingsDropdown } from '../settings.ts'
 import { TAB_ID } from '../defaults.ts'
 
 import type { PomodoroMode } from '../../types/shared.ts'
@@ -123,6 +124,17 @@ export async function startPomodoroFocus(minutes = 25): Promise<void> {
     }
 
     await storage.sync.set({ pomodoro: next })
+    const pmdrCheck = document.getElementById('i_pomodoro') as HTMLInputElement | null
+    if (pmdrCheck) {
+        pmdrCheck.checked = true
+    }
+    const pmdrInput = document.getElementById('i_pmdr_pomodoro') as HTMLInputElement | null
+    if (pmdrInput) {
+        pmdrInput.value = String(safeMinutes)
+    }
+    if (document.getElementById('pomodoro_options')) {
+        toggleSettingsDropdown('pomodoro_options', true)
+    }
     broadcast.postMessage({
         type: 'start-pomodoro',
         time: durationSec,
@@ -558,7 +570,7 @@ function playSound(): void {
 
     alarmAudio.src = `src/assets/sounds/${filename}.mp3`
     alarmAudio.volume = volume
-    alarmAudio.play()
+    alarmAudio.play().catch(() => {})
 }
 
 function setPomodoroInfo(history: PomodoroHistoryEntry[]): void {

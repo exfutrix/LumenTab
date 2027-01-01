@@ -1,4 +1,5 @@
 import { getLang, tradThis } from '../../utils/translations.ts'
+import { isSafeHttpUrl } from '../../shared/generic.ts'
 import { isStorageDefault } from '../../storage.ts'
 
 import type { Sync } from '../../../types/sync.ts'
@@ -40,7 +41,14 @@ export async function setGistStatus(token?: string, id?: string): Promise<boolea
         return false
     }
 
-    const resp = await fetch(`https://api.github.com/gists/${id}`, { headers: gistHeaders(token) })
+    let resp: Response
+    try {
+        resp = await fetch(`https://api.github.com/gists/${id}`, { headers: gistHeaders(token) })
+    } catch {
+        document.querySelector('#gist-sync-status')?.remove()
+        base.textContent = tradThis('No saved data yet')
+        return false
+    }
 
     if (resp.status !== 200) {
         document.querySelector('#gist-sync-status')?.remove()
@@ -62,7 +70,11 @@ export async function setGistStatus(token?: string, id?: string): Promise<boolea
 
     const link = document.createElement('a')
     link.id = 'gist-sync-status'
-    link.href = json.html_url
+    if (typeof json.html_url === 'string' && isSafeHttpUrl(json.html_url)) {
+        link.href = json.html_url
+        link.target = '_blank'
+        link.rel = 'noopener noreferrer'
+    }
     link.textContent = dateString
 
     wrapper?.appendChild(link)

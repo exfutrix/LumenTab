@@ -89,6 +89,18 @@ export function toggleWidgetInSettings(states: [Widgets, boolean][]): void {
         }
 
         if (widget === 'main' && !document.getElementById('main_options')) {
+            if (!on) {
+                const weatherToggle = document.getElementById('i_weather-on') as HTMLInputElement | null
+                const greetToggle = document.getElementById('i_greethide') as HTMLInputElement | null
+                if (weatherToggle) weatherToggle.checked = false
+                if (greetToggle) greetToggle.checked = false
+                if (document.getElementById('weather_options')) toggleSettingsDropdown('weather_options', false)
+                if (document.getElementById('greetings_options')) toggleSettingsDropdown('greetings_options', false)
+            }
+            continue
+        }
+
+        if (!document.getElementById(`${widget}_options`)) {
             continue
         }
 

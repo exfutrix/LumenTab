@@ -7,6 +7,8 @@ import { backgroundUpdate, toggleMuteStatus } from './backgrounds/index.ts'
 import { quotes } from './quotes.ts'
 import { searchbar } from './searchbar.ts'
 import { turnRefreshButton } from '../shared/dom.ts'
+import { showAddonToast } from '../addons/addon-toast.ts'
+import { addonText } from '../addons/addon-i18n.ts'
 import { storage } from '../storage.ts'
 import type { Backgrounds } from '../../types/sync.ts'
 import type { SearchEngines } from '../../types/shared.ts'
@@ -473,10 +475,14 @@ async function downloadImage(): Promise<void> {
         }
 
         const blob = await imageResponse.blob()
+        const blobUrl = URL.createObjectURL(blob)
 
-        domsave.href = URL.createObjectURL(blob)
+        domsave.href = blobUrl
         domsave.download = downloadUrl.pathname.split('/')[2]
         domsave.click()
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 30000)
+    } catch {
+        showAddonToast(addonText('壁纸下载失败，请稍后重试', 'Failed to download wallpaper'))
     } finally {
         dombutton?.classList.replace('loading', 'idle')
     }

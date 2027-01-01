@@ -3,6 +3,7 @@ import { getLang, tradThis } from '../utils/translations.ts'
 import { opacityFromHex } from '../shared/generic.ts'
 import { onSettingsLoad } from '../utils/onsettingsload.ts'
 import { eventDebounce } from '../utils/debounce.ts'
+import { toggleSettingsDropdown } from '../settings.ts'
 import PocketEditor from 'pocket-editor'
 import { langList } from '../langs.ts'
 import { storage } from '../storage.ts'
@@ -45,7 +46,9 @@ export async function enableAndShowNotes(): Promise<void> {
     if (checkbox) {
         checkbox.checked = true
     }
-    document.getElementById('notes_options')?.classList.add('shown')
+    if (document.getElementById('notes_options')) {
+        toggleSettingsDropdown('notes_options', true)
+    }
 }
 
 async function updateNotes(event: NotesEvent): Promise<void> {
@@ -90,6 +93,28 @@ function initNotes(init: Notes): void {
     handleToggle(init.on)
 
     init.text = init.text ?? translateNotesText()
+
+    if (container && !container.dataset.imeBound) {
+        container.dataset.imeBound = 'true'
+        container.addEventListener(
+            'keydown',
+            (event) => {
+                if (event.isComposing || event.keyCode === 229) {
+                    if (
+                        event.key === 'ArrowUp' ||
+                        event.key === 'ArrowDown' ||
+                        event.key === 'ArrowLeft' ||
+                        event.key === 'ArrowRight' ||
+                        event.key === 'Enter' ||
+                        event.key === 'Escape'
+                    ) {
+                        event.stopPropagation()
+                    }
+                }
+            },
+            true,
+        )
+    }
 
     new PocketEditor('#notes_container', { text: init.text, id: 'pocket-editor' }).oninput((content) => {
         updateNotes({ text: content })

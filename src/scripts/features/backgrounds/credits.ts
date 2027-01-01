@@ -1,3 +1,4 @@
+import { isSafeHttpUrl } from '../../shared/generic.ts'
 import { tradThis } from '../../utils/translations.ts'
 
 import type { Backgrounds } from '../../../types/sync.ts'
@@ -6,7 +7,7 @@ import type { Background } from '../../../types/shared.ts'
 export function toggleCredits(backgrounds: Backgrounds): void {
     const domcontainer = document.getElementById('credit-container')
     const domcredit = document.getElementById('credit')
-    const domsave = document.getElementById('a_interface-background-download')
+    const domsave = document.getElementById('b_interface-background-download')
 
     switch (backgrounds.type) {
         case 'color': {
@@ -50,7 +51,11 @@ export function updateCredits(image?: Background): void {
         if (image.username) {
             const dompage = document.createElement('a')
             dompage.textContent = tradThis(`Video by ${image.username}`)
-            dompage.href = image.page
+            if (isSafeHttpUrl(image.page)) {
+                dompage.href = image.page
+                dompage.target = '_blank'
+                dompage.rel = 'noopener noreferrer'
+            }
             domcredit.textContent = ''
             domcredit.append(dompage)
         }
@@ -107,10 +112,22 @@ export function updateCredits(image?: Background): void {
     domrest.textContent = rest
 
     if (image.page.includes('unsplash')) {
-        domlocation.href = `${image.page}?utm_source=LumenTab&utm_medium=referral`
-        domartist.href = `https://unsplash.com/@${image.username}?utm_source=LumenTab&utm_medium=referral`
-    } else {
+        const pageUrl = `${image.page}?utm_source=LumenTab&utm_medium=referral`
+        const artistUrl = `https://unsplash.com/@${image.username}?utm_source=LumenTab&utm_medium=referral`
+        if (isSafeHttpUrl(pageUrl)) {
+            domlocation.href = pageUrl
+            domlocation.target = '_blank'
+            domlocation.rel = 'noopener noreferrer'
+        }
+        if (isSafeHttpUrl(artistUrl)) {
+            domartist.href = artistUrl
+            domartist.target = '_blank'
+            domartist.rel = 'noopener noreferrer'
+        }
+    } else if (isSafeHttpUrl(image.page)) {
         domlocation.href = image.page
+        domlocation.target = '_blank'
+        domlocation.rel = 'noopener noreferrer'
     }
 
     domcredit.textContent = ''

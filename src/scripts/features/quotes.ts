@@ -91,7 +91,7 @@ async function updateQuotes({ author, frequency, type, userlist, url, refresh }:
         toggleAuthorAlwaysOn(author)
     }
 
-    if (userlist) {
+    if (userlist !== undefined) {
         data.quotes.userlist = handleUserListChange(userlist)
     }
 

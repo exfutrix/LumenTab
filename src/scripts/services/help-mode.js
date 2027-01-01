@@ -8,6 +8,16 @@ globalThis.window.addEventListener('load', function () {
     }, 5000)
 
     document.addEventListener('keydown', function (event) {
+        if (event.isComposing || event.keyCode === 229) {
+            return
+        }
+        const target = event.target
+        if (
+            target instanceof HTMLElement &&
+            (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+        ) {
+            return
+        }
         // help mode ctrl + shift + ? hotkey
         const { key, shiftKey, ctrlKey, metaKey } = event
         const questionMarkKey = key === ',' || key === '/' || key === '?'
@@ -93,7 +103,7 @@ async function resetApply() {
     }
     if (localStorage) {
         Object.keys(localStorage).forEach((key) => {
-            if (key.startsWith('bonjourr-archive-') === false) {
+            if (key.startsWith('lumentab-archive-') === false && key.startsWith('bonjourr-archive-') === false) {
                 localStorage.removeItem(key)
             }
         })
@@ -137,7 +147,7 @@ function toggleHelpMode(on = !helpModeShown) {
         document.querySelector('#help-mode')?.classList.remove('shown')
     }
 
-    helpModeShown = !helpModeShown
+    helpModeShown = Boolean(on)
 }
 
 /**
@@ -151,8 +161,8 @@ function createHelpModeDisplay() {
 
     document.documentElement.prepend(container)
 
-    const resetBtn = this.document.querySelector('.reset')
-    this.document.querySelector('.export').addEventListener('click', downloadSettings)
+    const resetBtn = document.querySelector('.reset')
+    document.querySelector('.export').addEventListener('click', downloadSettings)
     resetBtn.addEventListener('click', resetOnce)
 
     if (hasExportedSettings) {

@@ -99,6 +99,10 @@ export function toolboxEvents(): void {
 }
 
 export function layoutButtons(selection: Move['selection']): void {
+    const sel = document.getElementById('i_pagecolumns') as HTMLSelectElement | null
+    if (sel) {
+        sel.value = selection
+    }
     for (const button of document.querySelectorAll<HTMLButtonElement>('#grid-layout button')) {
         button.classList.toggle('selected', button.dataset.layout === selection)
     }

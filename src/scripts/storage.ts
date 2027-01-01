@@ -412,7 +412,7 @@ async function clearall(): Promise<void> {
     sessionStorage.clear()
 
     Object.keys(localStorage).forEach((key) => {
-        if (key.startsWith('bonjourr-archive-') === false) {
+        if (key.startsWith('lumentab-archive-') === false && key.startsWith('bonjourr-archive-') === false) {
             localStorage.removeItem(key)
         }
     })

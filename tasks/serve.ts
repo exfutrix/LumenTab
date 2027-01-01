@@ -25,7 +25,8 @@ export function httpServer(port: number, baseUrl = 'release/online'): void {
         const filePath = baseUrl + (url.pathname === '/' ? '/index.html' : url.pathname)
 
         const headers: HeadersInit = { 'cache-control': 'no-cache' }
-        const fileExt = filePath.split('.').at(-1) ?? ''
+        const rawExt = filePath.split('.').at(-1) ?? ''
+        const fileExt = rawExt ? `.${rawExt}` : ''
         const contentType = contentTypeList[fileExt]
 
         if (contentType) {

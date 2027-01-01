@@ -169,7 +169,9 @@ function createBookmarksDialog(): void {
     }
 
     document.getElementById('bmk_apply')?.setAttribute('disabled', '')
-    document.dispatchEvent(new CustomEvent('toggle-settings'))
+    if (document.getElementById('settings')?.classList.contains('shown')) {
+        document.dispatchEvent(new CustomEvent('toggle-settings'))
+    }
     traduction(bookmarksdom, getLang())
 
     bookmarksdom.showModal()

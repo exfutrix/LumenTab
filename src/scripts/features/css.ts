@@ -22,7 +22,7 @@ export function customCss(init?: string, event?: { styling: string }): void {
     }
 
     if (init) {
-        stylelink.textContent = init
+        stylelink.textContent = stringMaxSize(init, 8080)
     }
 
     onSettingsLoad(async () => {

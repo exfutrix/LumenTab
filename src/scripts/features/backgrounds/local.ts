@@ -267,17 +267,18 @@ async function removeLocalBackgrounds(): Promise<void> {
 async function updateFileOptions(option: LocalFileOption, value: string): Promise<void> {
     const selection = getSelection()[0]
     const local = await storage.local.get('backgroundFiles')
-    const file = local.backgroundFiles[selection]
-    const isVideo = file.format === 'video'
-    const isImage = !isVideo
-
-    const backgroundImage = document.querySelector<HTMLElement>('#background-media div')
-    const videoContainer = document.querySelector<HTMLElement>('#background-media .video-looper')
+    const file = local.backgroundFiles?.[selection]
 
     if (!file) {
         console.error('Cannot find file')
         return
     }
+
+    const isVideo = file.format === 'video'
+    const isImage = !isVideo
+
+    const backgroundImage = document.querySelector<HTMLElement>('#background-media div')
+    const videoContainer = document.querySelector<HTMLElement>('#background-media .video-looper')
 
     if (isImage && backgroundImage) {
         if (!file.position) {

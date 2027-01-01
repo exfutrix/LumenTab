@@ -198,11 +198,32 @@ async function handleLangSwitch(font: Font): Promise<void> {
     setAutocompleteSettings(true)
 }
 
+async function fetchFontList(): Promise<Fontsource[]> {
+    try {
+        const resp = await apiFetch('/fonts')
+        if (!resp?.ok) {
+            return []
+        }
+        const json = await resp.json()
+        return Array.isArray(json) ? (json as Fontsource[]) : []
+    } catch {
+        return []
+    }
+}
+
+export function sanitizeFontFamily(family: string): string {
+    return family.replaceAll(/["'\\{};:\r\n<>]/g, '').trim()
+}
+
+export function sanitizeFontWeight(weight: string): string {
+    return /^[0-9]{3}$/.test(weight) ? weight : '400'
+}
+
 async function getNewFont(font: Font, newfamily: string): Promise<Font | undefined> {
-    const fontlist = (await (await apiFetch('/fonts'))?.json()) ?? []
+    const fontlist = await fetchFontList()
     let newfont: Fontsource | undefined
 
-    for (const item of fontlist as Fontsource[]) {
+    for (const item of fontlist) {
         const hasCorrectSubset = item.subsets.includes(getRequiredSubset())
         const isFamily = item.family.toLowerCase() === newfamily.toLowerCase()
 
@@ -230,13 +251,15 @@ function displayFont({ family, size, weight, system, color = '#ffffff' }: Font):
         ? systemfont.weights[systemfont.weights.indexOf(weight) - 1]
         : weight
     const subset = getRequiredSubset()
-    const id = family.toLocaleLowerCase().replaceAll(' ', '-')
+    const safeFamily = sanitizeFontFamily(family)
+    const safeWeight = sanitizeFontWeight(weight)
+    const id = safeFamily.toLocaleLowerCase().replaceAll(' ', '-').replaceAll(/[^a-z0-9-]/g, '')
     const fontfacedom = document.getElementById('fontface')
 
-    if (!system) {
+    if (!system && safeFamily && id) {
         let fontface = `
-			@font-face {font-family: "${family}";
-				src: url(https://cdn.jsdelivr.net/fontsource/fonts/${id}@latest/latin-${weight}-normal.woff2) format('woff2');
+			@font-face {font-family: "${safeFamily}";
+				src: url(https://cdn.jsdelivr.net/fontsource/fonts/${id}@latest/latin-${safeWeight}-normal.woff2) format('woff2');
 			}
 		`
 
@@ -249,9 +272,9 @@ function displayFont({ family, size, weight, system, color = '#ffffff' }: Font):
         }
     }
 
-    document.documentElement.style.setProperty('--font-family', family ? `"${family}"` : null)
-    document.documentElement.style.setProperty('--font-weight', weight)
-    document.documentElement.style.setProperty('--font-weight-clock', family ? weight : clockWeight)
+    document.documentElement.style.setProperty('--font-family', safeFamily ? `"${safeFamily}"` : null)
+    document.documentElement.style.setProperty('--font-weight', safeWeight)
+    document.documentElement.style.setProperty('--font-weight-clock', safeFamily ? safeWeight : clockWeight)
     setFontSize(size)
     setFontColor(color)
 }
@@ -284,11 +307,11 @@ async function setAutocompleteSettings(isLangSwitch?: boolean): Promise<void> {
     }
 
     if (dlFontfamily?.childElementCount === 0) {
-        const fontlist = (await (await apiFetch('/fonts'))?.json()) ?? []
+        const fontlist = await fetchFontList()
         const fragment = new DocumentFragment()
         const requiredSubset = getRequiredSubset()
 
-        for (const item of fontlist as Fontsource[]) {
+        for (const item of fontlist) {
             if (item.subsets.includes(requiredSubset)) {
                 const option = document.createElement('option')
                 option.textContent = item.family
@@ -314,8 +337,11 @@ function setWeightSettings(weights: string[]): void {
 //
 
 export async function fontIsAvailableInSubset(lang?: string, family?: string): Promise<boolean | undefined> {
-    const fontlist = (await (await apiFetch('/fonts'))?.json()) as Fontsource[]
-    const font = fontlist?.find((item) => item.family === family)
+    const fontlist = await fetchFontList()
+    if (fontlist.length === 0) {
+        return undefined
+    }
+    const font = fontlist.find((item) => item.family === family)
     const subset = getRequiredSubset(lang)
 
     return font?.subsets.includes(subset)
@@ -332,7 +358,8 @@ function systemFontChecker(family: string): boolean {
     document.getElementById('interface')?.prepend(p)
 
     const firstW = p.getBoundingClientRect().width
-    p.style.fontFamily = `'${family}'`
+    const safeFamily = sanitizeFontFamily(family)
+    p.style.fontFamily = safeFamily ? `'${safeFamily}'` : ''
 
     const secondW = p.getBoundingClientRect().width
     const hasLoadedFont = firstW !== secondW

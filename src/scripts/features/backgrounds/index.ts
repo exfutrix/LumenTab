@@ -167,7 +167,9 @@ export async function backgroundUpdate(update: BackgroundUpdate): Promise<void> 
             }
             if (type === 'urls') {
                 const [_, list] = getUrlsAsCollection(local)
-                data.backgrounds.pausedUrl = list[0].urls.full
+                if (list.length > 0) {
+                    data.backgrounds.pausedUrl = list[0].urls.full
+                }
             }
         }
 
@@ -1142,7 +1144,7 @@ function pauseVideoOnVisibilityChange(): void {
         if (document.hidden) {
             video.pause()
         } else {
-            video.play()
+            video.play().catch(() => {})
         }
     })
 }

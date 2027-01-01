@@ -46,6 +46,8 @@ import { formatAutoDate } from '../../src/scripts/features/clock/date.ts'
 import { isSafeHttpUrl, sanitizeHttpUrl } from '../../src/scripts/shared/generic.ts'
 import { validateLink } from '../../src/scripts/features/links/index.ts'
 import { stripLocalOnlySyncKeys, verifyDataAsSync } from '../../src/scripts/storage.ts'
+import { sanitizeFontFamily, sanitizeFontWeight } from '../../src/scripts/features/fonts.ts'
+import { toggleWidgetInSettings } from '../../src/scripts/features/move/widgets.ts'
 import { mergeEventDebounce } from '../../src/scripts/utils/debounce.ts'
 import { resolveInitialHide } from '../../src/scripts/features/hide.ts'
 import { formatRangeValueForId, SKIP_RANGE_VAL_IDS } from '../../src/scripts/addons/settings-panel.ts'
@@ -1573,4 +1575,52 @@ Deno.test('Wave 1: storage.type.change updates active storage type and strips lu
             storage.type.init()
         }
     }
+})
+
+Deno.test('Wave 2: changeGroupTitle updates pinned, rejects reserved/duplicate, and leaves data intact', () => {
+    const sample = {
+        ...structuredClone(SYNC_DEFAULT),
+        linkgroups: {
+            on: true,
+            selected: 'Work',
+            groups: ['default', 'Work', 'Personal'],
+            pinned: ['Work'],
+            synced: [],
+        },
+        links1: { _id: 'links1', parent: 'Work', order: 0, title: 'Docs', url: 'https://deno.com/' },
+    }
+    const renamed = changeGroupTitle({ old: 'Work', new: '  Office  ' }, sample)
+    assertEquals(renamed.linkgroups.groups, ['default', 'Office', 'Personal'])
+    assertEquals(renamed.linkgroups.selected, 'Office')
+    assertEquals(renamed.linkgroups.pinned, ['Office'])
+    assertEquals((renamed.links1 as LinkElem).parent, 'Office')
+
+    const dupRejected = changeGroupTitle({ old: 'Office', new: 'Personal' }, renamed)
+    assertEquals(dupRejected.linkgroups.groups, ['default', 'Office', 'Personal'])
+    const reservedRejected = changeGroupTitle({ old: 'Office', new: 'default' }, dupRejected)
+    assertEquals(reservedRejected.linkgroups.groups, ['default', 'Office', 'Personal'])
+})
+
+Deno.test('Wave 2: font CSS sanitization, serve MIME lookup, help-mode archive, and move guards', async () => {
+    assertEquals(sanitizeFontFamily('Inter"; } body { display: none; }'), 'Inter  body  display none')
+    assertEquals(sanitizeFontWeight('700'), '700')
+    assertEquals(sanitizeFontWeight('700;color:red'), '400')
+
+    // Should not throw or emit errors when #searchbar_options is absent
+    toggleWidgetInSettings([['searchbar', true], ['main', false]])
+
+    const serveTs = await Deno.readTextFile(new URL('../../tasks/serve.ts', import.meta.url))
+    assertEquals(serveTs.includes('`.${rawExt}`'), true)
+
+    const helpJs = await Deno.readTextFile(new URL('../../src/scripts/services/help-mode.js', import.meta.url))
+    assertEquals(helpJs.includes('event.isComposing || event.keyCode === 229'), true)
+    assertEquals(helpJs.includes("key.startsWith('lumentab-archive-') === false"), true)
+    assertEquals(helpJs.includes('helpModeShown = Boolean(on)'), true)
+
+    const storageTs = await Deno.readTextFile(new URL('../../src/scripts/storage.ts', import.meta.url))
+    assertEquals(storageTs.includes("key.startsWith('lumentab-archive-') === false"), true)
+
+    const moveTs = await Deno.readTextFile(new URL('../../src/scripts/features/move/index.ts', import.meta.url))
+    assertEquals(moveTs.includes('move-overlay-${widget}'), true)
+    assertEquals(moveTs.includes('grid[row + y]'), true)
 })

@@ -265,6 +265,10 @@ body.addon-pomodoro-shown #background-wrapper::after {
     text-overflow: ellipsis;
 }
 
+body:has(#quotes_container:not(.hidden)) #addon-first-run-hint {
+    bottom: max(108px, 16vh);
+}
+
 #addon-first-run-hint[hidden],
 body.addon-search-open #addon-first-run-hint,
 body.addon-notes-open #addon-first-run-hint,

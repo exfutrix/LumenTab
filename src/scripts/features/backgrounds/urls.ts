@@ -340,11 +340,23 @@ async function getUrlInfos(item: string): Promise<UrlInfos> {
     if (infos.format === 'video') {
         const video = document.createElement('video')
 
-        infos.duration = await new Promise((resolve, reject) => {
-            setTimeout(() => reject(), 5000)
-            video.onloadedmetadata = () => resolve(Math.floor(video.duration))
-            video.src = item
-        })
+        try {
+            infos.duration = await new Promise((resolve, reject) => {
+                const timer = setTimeout(() => reject(new Error('video metadata timeout')), 5000)
+                video.onloadedmetadata = () => {
+                    clearTimeout(timer)
+                    resolve(Math.floor(video.duration))
+                }
+                video.onerror = () => {
+                    clearTimeout(timer)
+                    reject(new Error('video metadata error'))
+                }
+                video.src = item
+            })
+        } catch {
+            infos.state = 'CANT_REACH'
+            return infos
+        }
 
         if (!infos.duration) {
             infos.state = 'LOADING'

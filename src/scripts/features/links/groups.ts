@@ -1,4 +1,6 @@
 import { getLinksInFolder, getLinksInGroup } from './helpers.ts'
+import { showAddonToast } from '../../addons/addon-toast.ts'
+import { addonText } from '../../addons/addon-i18n.ts'
 import { openContextMenu } from '../contextmenu.ts'
 import { initblocks } from './index.ts'
 import { startDrag } from './drag.ts'
@@ -135,9 +137,23 @@ export function toggleGroups(on: boolean, data: Sync): Sync {
 }
 
 export function changeGroupTitle(title: { old: string; new: string }, data: Sync): Sync {
+    const nextTitle = title.new.trim()
     const index = data.linkgroups.groups.indexOf(title.old)
 
-    if (!title.old || !title.new || index === -1) {
+    if (!title.old || index === -1) {
+        initGroups(data)
+        return data
+    }
+
+    if (
+        !nextTitle ||
+        nextTitle === 'default' ||
+        nextTitle === '+' ||
+        (nextTitle !== title.old && data.linkgroups.groups.includes(nextTitle))
+    ) {
+        showAddonToast(
+            addonText('分组名称无效或已存在，已保留原名称', 'Invalid or duplicate group name — kept previous name'),
+        )
         initGroups(data)
         return data
     }
@@ -145,12 +161,15 @@ export function changeGroupTitle(title: { old: string; new: string }, data: Sync
     for (const link of getLinksInGroup(data, title.old)) {
         data[link._id] = {
             ...link,
-            parent: title.new,
+            parent: nextTitle,
         }
     }
 
-    data.linkgroups.groups[index] = title.new
-    data.linkgroups.selected = title.new
+    data.linkgroups.groups[index] = nextTitle
+    data.linkgroups.selected = nextTitle
+    if (Array.isArray(data.linkgroups.pinned)) {
+        data.linkgroups.pinned = data.linkgroups.pinned.map((g) => g === title.old ? nextTitle : g)
+    }
     initGroups(data)
     return data
 }

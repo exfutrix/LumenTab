@@ -195,13 +195,19 @@ export function repairLinkGroupParents(data: Sync): boolean {
 
 // Initialisation
 
+function escapeAttrValue(value: string): string {
+    return typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(value)
+        : value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
+}
+
 export function initblocks(sync: Sync, local?: Local): true {
     const allLinks = Object.values(sync).filter((val) => isLink(val)) as Link[]
     const { pinned, synced, selected } = sync.linkgroups
     const activeGroups: LinkGroups = []
 
     for (const group of [...pinned, selected]) {
-        const div = document.querySelector<HTMLDivElement>(`.link-group[data-group="${group}"]`)
+        const div = document.querySelector<HTMLDivElement>(`.link-group[data-group="${escapeAttrValue(group)}"]`)
         const folder = div?.dataset.folder
         const lis: HTMLLIElement[] = []
         const links = folder ? getLinksInFolder(sync, folder) : getLinksInGroup(sync, group)
@@ -739,7 +745,14 @@ function updateLink({ id, title, icon, url, file }: UpdateLink, data: Sync): Syn
                 const noNewButHasCurrentFile = !file && (currentIcon?.type === 'file') && !!currentIcon?.value
 
                 if (noNewOrCurrentFile) {
-                    throw new Error('Chose file but no file uploaded')
+                    showAddonToast(
+                        addonText(
+                            '请先选择本地图标文件，已保留原图标',
+                            'Please choose an icon file first — kept previous icon',
+                        ),
+                    )
+                    icondom.src = currentSrc
+                    return data
                 }
 
                 if (noNewButHasCurrentFile) {
@@ -898,7 +911,7 @@ async function removeEmptyFolders(data: Sync, folderIds: string[], alreadyCleare
             continue
         }
 
-        const openGroup = document.querySelector<HTMLElement>(`.link-group[data-folder="${folderId}"]`)
+        const openGroup = document.querySelector<HTMLElement>(`.link-group[data-folder="${escapeAttrValue(folderId)}"]`)
 
         delete data[folderId]
         animateLinksRemove([folderId])

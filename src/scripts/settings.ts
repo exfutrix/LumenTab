@@ -393,12 +393,8 @@ function initOptionsValues(data: Sync, local: Local): void {
     toggleSettingsDropdown('quotes_options', data.quotes?.on)
 
     // Page layout
-    const gridLayoutButtons = domsettings.querySelectorAll<HTMLButtonElement>('#grid-layout button')
     const selectedLayout = data.move?.selection || 'single'
-
-    for (const button of gridLayoutButtons) {
-        button?.classList.toggle('selected', button.dataset.layout === selectedLayout)
-    }
+    setInput('i_pagecolumns', selectedLayout)
 
     // Link show title
     paramId('b_showtitles').classList.toggle('on', data?.linktitles ?? true)
@@ -407,14 +403,14 @@ function initOptionsValues(data: Sync, local: Local): void {
     // Time & main hide elems
     const descOnly = data.hide?.weatherdesc
     const iconOnly = data.hide?.weathericon
-    const dateOnly = data.hide?.clock
-    const clockOnly = data.hide?.date
+    const hideClock = data.hide?.clock
+    const hideDate = data.hide?.date
     let hideTime = 'all'
     let hideWeather = 'all'
 
-    if (dateOnly) {
+    if (hideDate && !hideClock) {
         hideTime = 'date'
-    } else if (clockOnly) {
+    } else if (hideClock && !hideDate) {
         hideTime = 'clock'
     }
 
@@ -558,7 +554,13 @@ function initOptionsEvents(): void {
     })
 
     onclickdown(paramId('b_importbookmarks'), async () => {
-        await getPermissions('topSites', 'bookmarks')
+        const granted = await getPermissions('topSites', 'bookmarks')
+        if (!granted) {
+            showAddonToast(
+                addonText('未授予书签权限，无法导入书签', 'Bookmarks permission was not granted'),
+            )
+            return
+        }
         linksImport()
     })
 
@@ -1128,7 +1130,14 @@ function initOptionsEvents(): void {
 
     onclickdown(paramId('b_settings-apply'), () => {
         const val = paramId('settings-data').value
-        importSettings(parse<Partial<Sync>>(val) ?? {})
+        const parsed = parse<Partial<Sync>>(val)
+        if (!parsed) {
+            showAddonToast(
+                addonText('JSON 格式无效，未修改当前设置', 'Invalid JSON — current settings kept'),
+            )
+            return
+        }
+        importSettings(parsed)
     })
 
     // applies settings-data when cmd/ctrl + enter
@@ -1138,7 +1147,14 @@ function initOptionsEvents(): void {
             event.preventDefault()
             if (!paramId('b_settings-apply').disabled) {
                 const val = paramId('settings-data').value
-                importSettings(parse<Partial<Sync>>(val) ?? {})
+                const parsed = parse<Partial<Sync>>(val)
+                if (!parsed) {
+                    showAddonToast(
+                        addonText('JSON 格式无效，未修改当前设置', 'Invalid JSON — current settings kept'),
+                    )
+                    return
+                }
+                importSettings(parsed)
             }
         }
     })
@@ -1503,7 +1519,9 @@ async function copySettings(): Promise<void> {
             }, 1000)
         }
     } catch (_error) {
-        // ...
+        showAddonToast(
+            addonText('复制失败，请手动复制文本框内容', 'Failed to copy — please copy manually'),
+        )
     }
 }
 
@@ -1662,7 +1680,9 @@ async function importSettings(imported: Partial<Sync>): Promise<void> {
 
         fadeOut()
     } catch (_) {
-        // ...
+        showAddonToast(
+            addonText('导入设置失败，未修改当前配置', 'Failed to import settings — current configuration kept'),
+        )
     }
 }
 
@@ -1769,8 +1789,16 @@ async function toggleSettingsChangesButtons(action: string): Promise<void> {
     }
 
     if (action === 'blur') {
-        paramId('settings-changes-options')?.classList.add('hidden')
-        paramId('settings-files-options')?.classList.remove('hidden')
+        setTimeout(() => {
+            const active = document.activeElement
+            const inJsonArea = Boolean(active?.closest?.('#settings-changes-options, #settings-data'))
+            const hasPending = !paramId('b_settings-apply')?.hasAttribute('disabled')
+            if (inJsonArea || hasPending) {
+                return
+            }
+            paramId('settings-changes-options')?.classList.add('hidden')
+            paramId('settings-files-options')?.classList.remove('hidden')
+        }, 150)
     }
 }
 

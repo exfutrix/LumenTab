@@ -34,7 +34,7 @@ export class VideoLooper {
             this.stop()
 
             if (!document.hidden) {
-                this.video2.play()
+                this.video2.play().catch(() => {})
             }
         }
 
@@ -51,19 +51,19 @@ export class VideoLooper {
     //
 
     public loop(): void {
-        this.video2.play()
+        this.video2.play().catch(() => {})
 
         this.video1.addEventListener('timeupdate', () => {
             if (this.isEnding(this.video1) && this.fadetime !== 0) {
                 this.video1.classList.add('hiding')
-                this.video2.play()
+                this.video2.play().catch(() => {})
             }
         })
 
         this.video2.addEventListener('timeupdate', () => {
             if (this.isEnding(this.video2) && this.fadetime !== 0) {
                 this.video2.classList.add('hiding')
-                this.video1.play()
+                this.video1.play().catch(() => {})
             }
         })
     }

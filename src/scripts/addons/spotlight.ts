@@ -629,6 +629,8 @@ function triggerTeleportAuth(): void {
             } else if (open) {
                 renderList()
             }
+        } else {
+            showAddonToast(addonText('未授予标签页/书签权限', 'Tabs/bookmarks permission not granted'))
         }
         inputEl?.focus({ preventScroll: true })
     })
@@ -982,6 +984,8 @@ function buildCommandRows(rawQuery: string): SpotlightRow[] {
             run: () => {
                 closeSpotlight()
                 darkmode('enable')
+                const darkSel = document.getElementById('i_dark') as HTMLSelectElement | null
+                if (darkSel) darkSel.value = 'enable'
                 void storage.sync.set({ dark: 'enable' })
             },
         },
@@ -994,6 +998,8 @@ function buildCommandRows(rawQuery: string): SpotlightRow[] {
             run: () => {
                 closeSpotlight()
                 darkmode('disable')
+                const darkSel = document.getElementById('i_dark') as HTMLSelectElement | null
+                if (darkSel) darkSel.value = 'disable'
                 void storage.sync.set({ dark: 'disable' })
             },
         },
@@ -1006,6 +1012,8 @@ function buildCommandRows(rawQuery: string): SpotlightRow[] {
             run: () => {
                 closeSpotlight()
                 darkmode('system')
+                const darkSel = document.getElementById('i_dark') as HTMLSelectElement | null
+                if (darkSel) darkSel.value = 'system'
                 void storage.sync.set({ dark: 'system' })
             },
         },
@@ -1077,10 +1085,10 @@ function buildRows(rawQuery: string): { badge: string; rows: SpotlightRow[] } {
                 closeSpotlight()
                 try {
                     await navigator.clipboard.writeText(mathVal)
+                    showAddonToast(addonText(`已复制结果：${mathVal}`, `Copied: ${mathVal}`))
                 } catch {
-                    // Clipboard may be restricted in headless contexts
+                    showAddonToast(addonText('复制失败，请手动复制', 'Copy failed — clipboard unavailable'))
                 }
-                showAddonToast(addonText(`已复制结果：${mathVal}`, `Copied: ${mathVal}`))
             },
         })
     }

@@ -463,12 +463,15 @@ async function onSliderInput(input: HTMLInputElement): Promise<void> {
     }
 
     const seq = ++audioSeq
-    await setTrackVolume(id, volume)
+    const ok = await setTrackVolume(id, volume)
     if (seq !== audioSeq) {
         return
     }
 
     playing = isAudioPlaying()
+    if (!ok && !playing) {
+        showAddonToast(addonText('环境音加载或播放失败，请重试', 'Failed to play ambient audio — please try again'))
+    }
     syncChrome()
 }
 
@@ -497,6 +500,9 @@ async function applyPreset(presetId: string, fromPomodoro: boolean): Promise<voi
         return
     }
     playing = ok
+    if (!ok) {
+        showAddonToast(addonText('环境音加载或播放失败，请重试', 'Failed to play ambient audio — please try again'))
+    }
     syncChrome()
 }
 
@@ -521,6 +527,9 @@ async function toggleMaster(): Promise<void> {
     }
 
     playing = ok
+    if (!ok) {
+        showAddonToast(addonText('环境音加载或播放失败，请重试', 'Failed to play ambient audio — please try again'))
+    }
     syncChrome()
 }
 
