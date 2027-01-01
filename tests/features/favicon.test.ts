@@ -10,7 +10,7 @@ Deno.test('bundled brand icons resolve by hostname suffix without network', () =
     assertEquals(getBundledIconUrl('https://chatgpt.com/c/123'), 'src/assets/brands/chatgpt.png')
     assertEquals(getBundledIconUrl('https://www.youtube.com/watch?v=1'), 'src/assets/brands/youtube.png')
     assertEquals(getBundledIconUrl('https://www.google.com/search'), 'src/assets/brands/google.ico')
-    assertEquals(getBundledIconUrl('https://gemini.google.com/app'), '')
+    assertEquals(getBundledIconUrl('https://gemini.google.com/app'), 'src/assets/brands/gemini.svg')
     assertEquals(getBundledIconUrl('https://evilchatgpt.com/'), '')
     assertEquals(getDirectFaviconUrl('https://example.org/a/b?x=1'), 'https://example.org/favicon.ico')
 })

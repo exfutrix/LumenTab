@@ -17,7 +17,7 @@ const MONOGRAM_PALETTE = [
 export const BUNDLED_BRAND_ICONS: Record<string, string> = {
     'chatgpt.com': 'chatgpt.png',
     'openai.com': 'chatgpt.png',
-    'gemini.google.com': '',
+    'gemini.google.com': 'gemini.svg',
     'claude.ai': 'claude.png',
     'grok.com': 'grok.png',
     'deepseek.com': 'deepseek.png',
@@ -47,6 +47,7 @@ export const BUNDLED_BRAND_ICONS: Record<string, string> = {
     'netflix.com': 'netflix.png',
     'twitch.tv': 'twitch.png',
     'linkedin.com': 'linkedin.ico',
+    'huggingface.co': 'huggingface.svg',
 }
 
 export function getBundledIconUrl(rawUrl: string, files: Record<string, string> = BUNDLED_BRAND_ICONS): string {
