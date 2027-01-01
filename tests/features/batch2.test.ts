@@ -11,6 +11,8 @@ import {
 } from '../../src/scripts/addons/addon-store.ts'
 import { stripLocalOnlySyncKeys } from '../../src/scripts/storage.ts'
 import { CURATED_PICSUM_WALLPAPERS, getCuratedPicsumList } from '../../src/scripts/features/backgrounds/picsum.ts'
+import { updateCredits } from '../../src/scripts/features/backgrounds/credits.ts'
+import { BUILTIN_DAYLIGHT_IMAGES } from '../../src/scripts/features/backgrounds/builtin.ts'
 
 Deno.test('Batch 2: onlineEnhance defaults false, round-trips via addon config, never enters sync', () => {
     resetAddonConfig()
@@ -50,4 +52,21 @@ Deno.test('Batch 2: curated Picsum wallpaper list has >=60 unique verified entri
     assertEquals(list.length, CURATED_PICSUM_WALLPAPERS.length)
     assertEquals(list[0].urls.full, `https://picsum.photos/id/${CURATED_PICSUM_WALLPAPERS[0].id}/1920/1080`)
     assertEquals(list[0].urls.small, `https://picsum.photos/id/${CURATED_PICSUM_WALLPAPERS[0].id}/640/360`)
+})
+
+Deno.test('Batch 3: updateCredits clears stale photographer credit when reverting to local Daylight', () => {
+    document.body.innerHTML = `
+        <div id="credit-container"><div id="credit"></div></div>
+        <a id="download-background"></a>
+    `
+    const picsum = getCuratedPicsumList(false)[0]
+    updateCredits(picsum)
+    const creditEl = document.getElementById('credit')!
+    const dlEl = document.getElementById('download-background')!
+    assertEquals(creditEl.textContent?.includes(picsum.username!), true)
+    assertEquals(dlEl.dataset.downloadUrl, picsum.download)
+
+    updateCredits(BUILTIN_DAYLIGHT_IMAGES.noon)
+    assertEquals(creditEl.textContent, '')
+    assertEquals(dlEl.dataset.downloadUrl, undefined)
 })

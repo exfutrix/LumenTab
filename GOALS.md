@@ -1,7 +1,7 @@
 # LumenTab 目标与护栏（GOALS）
 
 > 每项目标四件套：指标 + 实测基线 + 目标 + 护栏（不许变差的数），外加测量方法。无护栏的指标必被刷。
-> 基线版本：`b4bbeada` + Wave 1/2/3（2027-01-02，本地零 `bonjourr.fr` 运行时依赖；历史 `0971da81` / `7d16bbb8` 数字保留对照）。
+> 基线版本：`98be4bda` / `71178e78` + Batch 3（2027-01-02，本地零 `bonjourr.fr` 运行时依赖；Firefox AMO 可选 `data_collection_permissions` + 门控已补；旧原生搜索栏已移除；联网增强默认关闭、开启后支持 73 张精选 Picsum 风景壁纸与 DuckDuckGo 图标；历史 `0971da81` / `7d16bbb8` 数字保留对照）。
 
 ## 1. 普通人体验（产品目标）
 
@@ -26,11 +26,11 @@
 
 | 指标 | 基线（方案 1 实测） | 目标 | 护栏 | 测量方法 |
 |---|---|---|---|---|
-| `deno task types` | 通过，`1.98s` | 保持通过 | 不通过不合并 | 本地/CI 实跑记录耗时 |
-| `deno task test` | **67 passed** (23 steps), 0 failed，`5s`（0971da81: 41；7d16bbb8: 47；方案1: 49；Wave 1: 62；Wave 2: 64；Wave 3: 66；Wave 4: 67） | 只增不减 | passed 数不得下降，failed 必须为 0 | 同上；删测试须说明理由 |
-| `deno task build` | 通过，`0.77s`（chrome/firefox/edge/online 四目标全过） | 保持通过 | 四个目标全过 | 同上 |
-| 默认权限面 | 三份 manifest 仅 `["storage"]`；bookmarks/topSites/search/tabs 在 optional；Alt+Q 注册 | 保持 | **默认权限不得新增**；无 host_permissions/content_scripts | 读三份 manifest + 构建产物核对 |
-| 分包体积 | main.js 51.9KB、spotlight chunk 42.8KB、soundscape 31.1KB、raindrop-fx 212.7KB 独立文件（release/chrome 实测） | 首屏不增长 | raindrop-fx/ambient-audio 不得进 main.js 与 spotlight chunk；新增重型模块必须独立 chunk | 构建后查 release 产物大小与特征串 |
+| `deno task types` | 通过，`1.10s–2.03s` | 保持通过 | 不通过不合并 | 本地/CI 实跑记录耗时 |
+| `deno task test` | **78 passed** (23 steps), 0 failed，`~7s`（0971da81: 41；7d16bbb8: 47；方案1: 49；Wave 1: 62；Wave 2: 64；Wave 3: 66；Wave 4: 67；Batch 1: 74；Batch 2: 77；Batch 3: 78） | 只增不减 | passed 数不得下降，failed 必须为 0 | 同上；删测试须说明理由 |
+| `deno task build` | 通过，`0.64s–1.43s`（chrome/firefox/edge/online 四目标全过） | 保持通过 | 四个目标全过 | 同上 |
+| 默认权限面 | 三份 manifest 仅 `["storage"]`；bookmarks/topSites/search/tabs 在 optional；Alt+Q 注册；Firefox 额外声明 `data_collection_permissions: { required: ["none"], optional: ["locationInfo", "authenticationInfo", "websiteActivity"] }` 并配运行时授权门控 | 保持 | **默认权限不得新增**；无 host_permissions/content_scripts；新增外发类别必须同步 AMO 声明与门控 | 读三份 manifest + 构建产物核对 |
+| 分包体积 | main.js 187.5KB、共享 chunk 126.5KB、spotlight chunk 43.3KB、soundscape 31.6KB、raindrop-fx 212.7KB 独立文件（release/chrome 实测；内置 30 个品牌图标 + 4 张本地 Daylight 壁纸） | 首屏不增长 | raindrop-fx/ambient-audio 不得进 main.js 与 spotlight chunk；新增重型模块必须独立 chunk | 构建后查 release 产物大小与特征串 |
 | 代码红线 | 无 eval/new Function（lint no-eval）；deno.json/lock 无新增依赖；仅 Deno 无 npm | 保持 | **无 eval、无新第三方依赖、不用 npm** | 全仓 grep + deno.json/lock diff |
 | IME / reduced-motion 守卫 | 新增代码全守卫（含 QuickAdd 全局 capture `Escape` 守卫 `isComposing \|\| keyCode === 229`）；上游残留已逐项修复中 | 新键盘处理 100% 带 IME 守卫；新动画守 prefers-reduced-motion | 新代码不得引入无守卫 keydown/动画 | 代码审查 + isComposing/keyCode=229 事件模拟 |
 
@@ -43,6 +43,7 @@
 5. ~~首装引导胶囊设置页加链接后不即时隐藏。~~（已闭环：`7d16bbb8` 复测确认回首页即时隐藏。）
 6. ~~快速添加开着点齿轮双重切换、设置打不开；任意焦点按 Esc 误触发 `toggle-settings`。~~（已闭环：`7d16bbb8` 修复双重切换，方案 1 补全局 capture `Escape` + IME 守卫，任意焦点 Esc 只关 QuickAdd，紧跟首击齿轮正常打开。）
 7. ~~导出 JSON 内 about.version=22.4.0 与 manifest 1.0.0 不一致。~~（已闭环：方案 1 导出输出 `about.version=1.0.0`，兼容层识别 LumenTab `1.x` 免跑旧迁移，旧 Bonjourr 迁移测试与 1.0.0 往返还原全过。）
-8. ~~URL 壁纸直连失败兜底仍有 bonjourr 代理分支、链接 favicon 仍走 `services.bonjourr.fr`，运行时依赖未完全切除；43/45 locale 扩展名仍为 Bonjourr（单独排期）。~~（已闭环：Wave 3 完成 `1B + 2A + 4A`，彻底切除全部 `bonjourr.fr` 运行时请求，内置 4 张本地 Daylight 壁纸、直连免 Key Open-Meteo 天气、本地中英名言库、直连 `${origin}/favicon.ico` + 本地首字母 SVG 兜底；46 个 `_locales/*/messages.json` `extensionName` 已全部去品牌且 `extensionDesc ≤ 132` 字符。）
+8. ~~URL 壁纸直连失败兜底仍有 bonjourr 代理分支、链接 favicon 仍走 `services.bonjourr.fr`，运行时依赖未完全切除；43/45 locale 扩展名仍为 Bonjourr（单独排期）。~~（已闭环：Wave 3 切除全部 `bonjourr.fr` 运行时请求；Batch 1 补全旧数据 `newLinkIcons` 逃逸修复、Firefox AMO 可选 `data_collection_permissions` 门控、天气设城市即刻渲染与切语言零请求、URL 壁纸失败保留原图、删除死搜索栏；Batch 2 新增默认关闭的「联网增强」总开关，支持 73 张精选 Picsum 风景壁纸与 DuckDuckGo 图标本地缓存；Batch 3 修复切回内置壁纸时残留摄影师署名。）
+9. （观察项）书签导入弹窗在 headless 下授权挂起，需真机点击确认一次；联网增强关闭时无内置图标的站点在直连 `/favicon.ico` 超时前短暂为空白圆角框，结算后回落首字母 SVG。
 
 > 更新规矩：每轮审计/复测后更新基线数字并注明版本与日期；目标达成后把目标改为护栏，不删行。

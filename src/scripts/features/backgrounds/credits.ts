@@ -43,7 +43,15 @@ export function updateCredits(image?: Background): void {
     const domcredit = document.getElementById('credit')
     const domsave = document.getElementById('download-background')
 
-    if (!(domcontainer && domcredit && image?.page && image?.username)) {
+    if (!(domcontainer && domcredit)) {
+        return
+    }
+
+    if (!(image?.page && image?.username)) {
+        domcredit.textContent = ''
+        if (domsave) {
+            delete domsave.dataset.downloadUrl
+        }
         return
     }
 
