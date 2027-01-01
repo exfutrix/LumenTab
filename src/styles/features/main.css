@@ -50,6 +50,8 @@
 #weather.is-offline #tempContainer,
 #weather.is-offline #current-temp-a,
 #weather.is-offline #forecast,
+#greetings.he_hidden,
+#weather:has(#description.he_hidden):has(#tempContainer.he_hidden),
 #description.he_hidden,
 #tempContainer.he_hidden {
     display: none;

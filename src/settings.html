@@ -80,7 +80,7 @@
 
     <div class="settingshide wrapper">
         <span>
-            <label for="i_settingshide" class="trn">Hide settings icon</label>
+            <label id="lbl_settings-icon" for="i_settingshide">Show settings icon</label>
             <button class="tooltip tthidesettingsicon" title="What does this do?">
                 ?
             </button>
@@ -89,8 +89,84 @@
     </div>
 
     <p class="tooltiptext dropdown tthidesettingsicon">
-        <span class="trn">When this is enabled, clicking the bottom right corner will still open settings.</span>
+        <span id="lbl_settings-icon-tip">When turned off, clicking the bottom-right corner will still open settings.</span>
     </p>
+</div>
+
+<div class="settings-title" id="searchbar_title">
+    <h2><span class="settings-emoji">🔎 </span><span class="trn">Search</span></h2>
+</div>
+
+<div class="param">
+    <div class="wrapper">
+        <span>
+            <label for="i_sbengine" class="trn">Search engine</label>
+            <button class="tooltip ttsearchengine" title="What does this do?">
+                ?
+            </button>
+        </span>
+        <select id="i_sbengine" class="choose_search">
+            <option value="default" class="trn">Default</option>
+            <option value="google">Google</option>
+            <option value="ddg">DuckDuckGo</option>
+            <option value="bing">Bing</option>
+            <option value="yahoo">Yahoo</option>
+            <option value="startpage">Startpage</option>
+            <option value="brave">Brave</option>
+            <option value="lilo">Lilo</option>
+            <option value="ecosia">Ecosia</option>
+            <option value="qwant">Qwant</option>
+            <option value="baidu">Baidu</option>
+            <option value="custom" class="trn">Custom</option>
+        </select>
+    </div>
+
+    <p class="tooltiptext dropdown ttsearchengine">
+        <span class="trn">Change the endpoint of the search bar.</span>
+    </p>
+
+    <div id="searchbar_request" class="dropdown">
+        <hr />
+        <div class="wrapper">
+            <label for="i_sbrequest" class="trn">URL request</label>
+
+            <form id="f_sbrequest" class="network-form">
+                <div>
+                    <input
+                        id="i_sbrequest"
+                        name="sbrequest"
+                        type="text"
+                        placeholder="Search query: %s"
+                        maxlength="512"
+                    />
+                    <button type="submit">
+                        <span></span>
+                    </button>
+                </div>
+                <small class="network-form-warning"></small>
+            </form>
+        </div>
+    </div>
+
+    <hr />
+
+    <div class="wrapper">
+        <label for="i_sbnewtab" class="trn">Open search in new tab</label>
+        <input id="i_sbnewtab" class="switch" type="checkbox" />
+    </div>
+
+    <hr />
+
+    <p id="lbl_spotlight-hint" class="addon-set-hint">
+        Spotlight shortcuts: type anywhere, press / or Ctrl+K to open; Alt+Q opens a clean wallpaper tab.
+    </p>
+
+    <hr />
+
+    <div class="wrapper">
+        <label id="lbl_reset-frecency" for="b_reset-frecency">Reset search ranking</label>
+        <button id="b_reset-frecency" type="button" class="param-btn">Reset</button>
+    </div>
 </div>
 
 <div class="settings-title" id="background_title">
@@ -560,45 +636,6 @@
     </div>
 
     <div id="quicklinks_options" class="dropdown">
-        <hr />
-
-        <div class="wrapper">
-            <label for="i_addlink" class="trn">Add link</label>
-            <form id="f_addlink">
-                <div>
-                    <div>
-                        <input
-                            type="text"
-                            name="addlink-title"
-                            id="i_addlink-title"
-                            maxlength="64"
-                            placeholder="Title"
-                            aria-label="Add title to new link"
-                            autocomplete="off"
-                        />
-                        <input
-                            type="text"
-                            name="addlink-url"
-                            id="i_addlink-url"
-                            minlength="3"
-                            maxlength="4096"
-                            placeholder="example.com"
-                            aria-label="Add URL to new link"
-                            autocomplete="off"
-                            autocorrect="off"
-                            autocapitalize="off"
-                            spellcheck="false"
-                            required="true"
-                        />
-                    </div>
-
-                    <button type="submit" id="i_addlink">
-                        <span></span>
-                    </button>
-                </div>
-            </form>
-        </div>
-
         <div class="not-safari not-online">
             <hr />
 
@@ -1025,11 +1062,11 @@
 
 <div class="param">
     <div class="wrapper">
-        <label for="i_main" class="trn">Enable</label>
-        <input id="i_main" class="switch" type="checkbox" />
+        <label id="lbl_weather-on" for="i_weather-on" class="trn">Weather</label>
+        <input id="i_weather-on" class="switch" type="checkbox" />
     </div>
 
-    <div id="main_options" class="dropdown">
+    <div id="weather_options" class="dropdown">
         <hr />
 
         <div class="wrapper">
@@ -1131,7 +1168,6 @@
                 <option value="all" class="trn">Description and icon</option>
                 <option value="icon" class="trn">Description only</option>
                 <option value="desc" class="trn">Icon only</option>
-                <option value="disabled" class="trn">Disabled</option>
             </select>
         </div>
 
@@ -1202,123 +1238,123 @@
                 </div>
             </div>
         </div>
+    </div>
 
+    <hr />
+
+    <div class="greethide wrapper">
+        <label for="i_greethide" class="trn">Greetings</label>
+        <input id="i_greethide" class="switch" type="checkbox" />
+    </div>
+
+    <div id="greetings_options" class="dropdown">
         <hr />
 
-        <div class="greethide wrapper">
-            <label for="i_greethide" class="trn">Greetings</label>
-            <input id="i_greethide" class="switch" type="checkbox" />
+        <div class="wrapper">
+            <label for="i_greeting" class="trn">Greeting name</label>
+            <input
+                type="text"
+                name="greeting"
+                id="i_greeting"
+                autocomplete="off"
+                maxlength="64"
+                placeholder="Name"
+            />
         </div>
 
-        <div id="greetings_options" class="dropdown">
+        <div class="addon-set-more" data-more-group="greetings">
             <hr />
-
-            <div class="wrapper">
-                <label for="i_greeting" class="trn">Greeting name</label>
-                <input
-                    type="text"
-                    name="greeting"
-                    id="i_greeting"
-                    autocomplete="off"
-                    maxlength="64"
-                    placeholder="Name"
-                />
-            </div>
-
-            <div class="addon-set-more" data-more-group="greetings">
-                <hr />
-                <button
-                    type="button"
-                    class="addon-set-more-toggle"
-                    aria-expanded="false"
-                    aria-controls="more-greetings-body"
-                >
-                    <span class="addon-set-more-label">More options</span>
-                    <span class="addon-set-more-chevron" aria-hidden="true">
+            <button
+                type="button"
+                class="addon-set-more-toggle"
+                aria-expanded="false"
+                aria-controls="more-greetings-body"
+            >
+                <span class="addon-set-more-label">More options</span>
+                <span class="addon-set-more-chevron" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="m6 9 6 6 6-6" />
                 </svg>
             </span>
-                </button>
-                <div id="more-greetings-body" class="addon-set-more-body" hidden>
-                    <hr />
+            </button>
+            <div id="more-greetings-body" class="addon-set-more-body" hidden>
+                <hr />
 
+                <div class="wrapper">
+                    <label for="i_greetmode" class="trn">Greeting mode</label>
+                    <select id="i_greetmode">
+                        <option value="auto" class="trn">Auto</option>
+                        <option value="custom" class="trn">Custom</option>
+                    </select>
+                </div>
+
+                <hr />
+
+                <div id="greetingscustom_options" class="dropdown shown">
                     <div class="wrapper">
-                        <label for="i_greetmode" class="trn">Greeting mode</label>
-                        <select id="i_greetmode">
-                            <option value="auto" class="trn">Auto</option>
-                            <option value="custom" class="trn">Custom</option>
-                        </select>
-                    </div>
-
-                    <hr />
-
-                    <div id="greetingscustom_options" class="dropdown shown">
-                        <div class="wrapper">
-                            <label for="i_greetmorning" class="trn">In the morning</label>
-                            <input
-                                type="text"
-                                name="i_greetmorning"
-                                id="i_greetmorning"
-                                autocomplete="off"
-                                maxlength="64"
-                            />
-                        </div>
-
-                        <div class="wrapper">
-                            <label for="i_greetafternoon" class="trn">In the afternoon</label>
-                            <input
-                                type="text"
-                                name="i_greetafternoon"
-                                id="i_greetafternoon"
-                                autocomplete="off"
-                                maxlength="64"
-                            />
-                        </div>
-
-                        <div class="wrapper">
-                            <label for="i_greetevening" class="trn">In the evening</label>
-                            <input
-                                type="text"
-                                name="i_greetevening"
-                                id="i_greetevening"
-                                autocomplete="off"
-                                maxlength="64"
-                            />
-                        </div>
-
-                        <div class="wrapper">
-                            <label for="i_greetlateevening" class="trn">In the late evening</label>
-                            <input
-                                type="text"
-                                name="i_greetlateevening"
-                                id="i_greetlateevening"
-                                autocomplete="off"
-                                maxlength="64"
-                            />
-                        </div>
-
-                        <div class="wrapper">
-                            <label for="i_greetnight" class="trn">At night</label>
-                            <input type="text" name="i_greetnight" id="i_greetnight" autocomplete="off" maxlength="64" />
-                        </div>
-
-                        <hr />
-                    </div>
-
-                    <div class="wrapper">
-                        <label for="i_greetsize" class="trn">Greeting size</label>
+                        <label for="i_greetmorning" class="trn">In the morning</label>
                         <input
-                            id="i_greetsize"
-                            type="range"
-                            name="greetsize"
-                            min="1.5"
-                            max="5"
-                            value="3"
-                            step=".2"
-                            class="range"
+                            type="text"
+                            name="i_greetmorning"
+                            id="i_greetmorning"
+                            autocomplete="off"
+                            maxlength="64"
                         />
                     </div>
+
+                    <div class="wrapper">
+                        <label for="i_greetafternoon" class="trn">In the afternoon</label>
+                        <input
+                            type="text"
+                            name="i_greetafternoon"
+                            id="i_greetafternoon"
+                            autocomplete="off"
+                            maxlength="64"
+                        />
+                    </div>
+
+                    <div class="wrapper">
+                        <label for="i_greetevening" class="trn">In the evening</label>
+                        <input
+                            type="text"
+                            name="i_greetevening"
+                            id="i_greetevening"
+                            autocomplete="off"
+                            maxlength="64"
+                        />
+                    </div>
+
+                    <div class="wrapper">
+                        <label for="i_greetlateevening" class="trn">In the late evening</label>
+                        <input
+                            type="text"
+                            name="i_greetlateevening"
+                            id="i_greetlateevening"
+                            autocomplete="off"
+                            maxlength="64"
+                        />
+                    </div>
+
+                    <div class="wrapper">
+                        <label for="i_greetnight" class="trn">At night</label>
+                        <input type="text" name="i_greetnight" id="i_greetnight" autocomplete="off" maxlength="64" />
+                    </div>
+
+                    <hr />
+                </div>
+
+                <div class="wrapper">
+                    <label for="i_greetsize" class="trn">Greeting size</label>
+                    <input
+                        id="i_greetsize"
+                        type="range"
+                        name="greetsize"
+                        min="1.5"
+                        max="5"
+                        value="3"
+                        step=".2"
+                        class="range"
+                    />
                 </div>
             </div>
         </div>
@@ -1337,7 +1373,7 @@
 
 <div class="param">
     <div class="activate_notes wrapper">
-        <label for="i_notes" class="trn">Enable</label>
+        <label id="lbl_notes-enable" for="i_notes">Show in top-right toolbar</label>
         <input id="i_notes" class="switch" type="checkbox" />
     </div>
 
@@ -1400,69 +1436,6 @@
                 </button>
             </div>
         </div>
-    </div>
-</div>
-
-<div class="settings-title" id="searchbar_title">
-    <h2><span class="settings-emoji">🔎 </span><span class="trn">Search</span></h2>
-</div>
-
-<div class="param">
-    <div class="wrapper">
-        <span>
-            <label for="i_sbengine" class="trn">Search engine</label>
-            <button class="tooltip ttsearchengine" title="What does this do?">
-                ?
-            </button>
-        </span>
-        <select id="i_sbengine" class="choose_search">
-            <option value="default" class="trn">Default</option>
-            <option value="google">Google</option>
-            <option value="ddg">DuckDuckGo</option>
-            <option value="bing">Bing</option>
-            <option value="yahoo">Yahoo</option>
-            <option value="startpage">Startpage</option>
-            <option value="brave">Brave</option>
-            <option value="lilo">Lilo</option>
-            <option value="ecosia">Ecosia</option>
-            <option value="qwant">Qwant</option>
-            <option value="baidu">Baidu</option>
-            <option value="custom" class="trn">Custom</option>
-        </select>
-    </div>
-
-    <p class="tooltiptext dropdown ttsearchengine">
-        <span class="trn">Change the endpoint of the search bar.</span>
-    </p>
-
-    <div id="searchbar_request" class="dropdown">
-        <hr />
-        <div class="wrapper">
-            <label for="i_sbrequest" class="trn">URL request</label>
-
-            <form id="f_sbrequest" class="network-form">
-                <div>
-                    <input
-                        id="i_sbrequest"
-                        name="sbrequest"
-                        type="text"
-                        placeholder="Search query: %s"
-                        maxlength="512"
-                    />
-                    <button type="submit">
-                        <span></span>
-                    </button>
-                </div>
-                <small class="network-form-warning"></small>
-            </form>
-        </div>
-    </div>
-
-    <hr />
-
-    <div class="wrapper">
-        <label for="i_sbnewtab" class="trn">Open search in new tab</label>
-        <input id="i_sbnewtab" class="switch" type="checkbox" />
     </div>
 </div>
 
@@ -1600,7 +1573,7 @@
 
 <div class="param">
     <div class="activate_pomodoro wrapper">
-        <label for="i_pomodoro" class="trn">Enable</label>
+        <label id="lbl_pomodoro-enable" for="i_pomodoro">Show in top-right toolbar</label>
         <input id="i_pomodoro" class="switch" type="checkbox" />
     </div>
 
@@ -1799,46 +1772,66 @@
 </div>
 
 <div class="param">
+    <div class="not-mobile">
         <div class="wrapper">
-            <label for="b_editmove" class="trn">Open layout toolbox</label>
-            <button id="b_editmove" class="param-btn trn">Open</button>
-        </div>
-
-        <div class="not-mobile">
-            <hr />
-
-            <div class="wrapper">
-                <span class="trn">Page columns</span>
-                <select id="i_pagecolumns">
-                    <option class="trn" value="single">Simple</option>
-                    <option class="trn" value="double">Double</option>
-                    <option class="trn" value="triple">Triple</option>
-                </select>
-            </div>
-
-            <hr />
-
-            <div class="wrapper">
-                <label for="i_pagewidth" class="trn">Page width</label>
-                <input
-                    id="i_pagewidth"
-                    type="range"
-                    name="page_width"
-                    min="600"
-                    max="2200"
-                    value="1600"
-                    step="100"
-                    class="range"
-                />
-            </div>
+            <label for="i_pagewidth" class="trn">Page width</label>
+            <input
+                id="i_pagewidth"
+                type="range"
+                name="page_width"
+                min="600"
+                max="2200"
+                value="1600"
+                step="100"
+                class="range"
+            />
         </div>
 
         <hr />
+    </div>
 
-        <div class="wrapper">
-            <label for="i_pagegap" class="trn">Page gap</label>
-            <input id="i_pagegap" type="range" name="page_gap" min="0" max="8" value="1" step=".5" class="range" />
+    <div class="wrapper">
+        <label for="i_pagegap" class="trn">Page gap</label>
+        <input id="i_pagegap" type="range" name="page_gap" min="0" max="8" value="1" step=".5" class="range" />
+    </div>
+
+    <div class="addon-set-more" data-more-group="layout">
+        <hr />
+        <button
+            type="button"
+            class="addon-set-more-toggle"
+            aria-expanded="false"
+            aria-controls="more-layout-body"
+        >
+            <span class="addon-set-more-label">More options</span>
+            <span class="addon-set-more-chevron" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m6 9 6 6 6-6" />
+                </svg>
+            </span>
+        </button>
+        <div id="more-layout-body" class="addon-set-more-body" hidden>
+            <hr />
+
+            <div class="wrapper">
+                <label for="b_editmove" class="trn">Open layout toolbox</label>
+                <button id="b_editmove" class="param-btn trn">Open</button>
+            </div>
+
+            <div class="not-mobile">
+                <hr />
+
+                <div class="wrapper">
+                    <span class="trn">Page columns</span>
+                    <select id="i_pagecolumns">
+                        <option class="trn" value="single">Simple</option>
+                        <option class="trn" value="double">Double</option>
+                        <option class="trn" value="triple">Triple</option>
+                    </select>
+                </div>
+            </div>
         </div>
+    </div>
 </div>
 
 <div class="settings-title" id="css_title">

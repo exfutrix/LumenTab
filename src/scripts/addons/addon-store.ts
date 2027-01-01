@@ -365,6 +365,17 @@ export function markSpotlightOnboarded(): void {
     writeAddonConfig(config, true)
 }
 
+export function clearSpotlightFrecency(): number {
+    const config = readAddonConfig()
+    const count = Object.keys(config.spotlight.frecency).length
+    if (count === 0) {
+        return 0
+    }
+    config.spotlight.frecency = {}
+    writeAddonConfig(config, true)
+    return count
+}
+
 export function getExportableAddonConfig(): AddonConfig {
     return readAddonConfig()
 }

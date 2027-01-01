@@ -1,12 +1,12 @@
 import { addonText } from './addon-i18n.ts'
 
-export type SettingsTabId = 'look' | 'widgets' | 'search' | 'general'
+export type SettingsTabId = 'general' | 'look' | 'widgets' | 'data'
 
 const TAB_DEFS: ReadonlyArray<{ id: SettingsTabId; zh: string; en: string }> = [
+    { id: 'general', zh: '常规', en: 'General' },
     { id: 'look', zh: '外观', en: 'Look' },
     { id: 'widgets', zh: '组件', en: 'Widgets' },
-    { id: 'search', zh: '搜索', en: 'Search' },
-    { id: 'general', zh: '数据', en: 'Data' },
+    { id: 'data', zh: '数据', en: 'Data' },
 ]
 
 export const SKIP_RANGE_VAL_IDS = new Set([
@@ -16,7 +16,7 @@ export const SKIP_RANGE_VAL_IDS = new Set([
 ])
 
 let mounted = false
-let activeTab: SettingsTabId = 'look'
+let activeTab: SettingsTabId = 'general'
 let headerEl: HTMLDivElement | null = null
 let titleEl: HTMLHeadingElement | null = null
 let closeBtnEl: HTMLButtonElement | null = null
@@ -81,8 +81,11 @@ function tagSectionPair(titleId: string, tab: SettingsTabId): void {
 }
 
 function tagSettingsSections(settings: HTMLElement): void {
-    // Look & general preferences
-    tagSectionPair('general_title', 'look')
+    // General & Search (Spotlight)
+    tagSectionPair('general_title', 'general')
+    tagSectionPair('searchbar_title', 'general')
+
+    // Look
     tagSectionPair('background_title', 'look')
     tagSectionPair('fonts_title', 'look')
     tagSectionPair('layout_title', 'look')
@@ -95,18 +98,15 @@ function tagSettingsSections(settings: HTMLElement): void {
     tagSectionPair('quotes_title', 'widgets')
     tagSectionPair('pomodoro_title', 'widgets')
 
-    // Search
-    tagSectionPair('searchbar_title', 'search')
-
     // Data & advanced
-    tagSectionPair('css_title', 'general')
-    tagSectionPair('settings-management_title', 'general')
+    tagSectionPair('css_title', 'data')
+    tagSectionPair('settings-management_title', 'data')
 
     const resetCard = settings.querySelector<HTMLElement>('#reset-settings')
-    if (resetCard) resetCard.dataset.addonTab = 'general'
+    if (resetCard) resetCard.dataset.addonTab = 'data'
 
     const footer = settings.querySelector<HTMLElement>('#settings-footer')
-    if (footer) footer.dataset.addonTab = 'general'
+    if (footer) footer.dataset.addonTab = 'data'
 }
 
 function placeTabCapsule(animate: boolean): void {
@@ -155,7 +155,7 @@ function setActiveTab(tab: SettingsTabId, animate = true): void {
         document.dispatchEvent(new Event('addon-settings-widgets-open'))
     }
 
-    if (tab === 'general') {
+    if (tab === 'data') {
         document.dispatchEvent(new Event('addon-settings-json-open'))
     }
 
@@ -408,6 +408,40 @@ function syncLabels(): void {
     if (bgCreditsLabel) {
         bgCreditsLabel.textContent = addonText('显示壁纸作者信息', 'Show wallpaper credit')
     }
+    const settingsIconLabel = document.getElementById('lbl_settings-icon')
+    if (settingsIconLabel) {
+        settingsIconLabel.textContent = addonText('显示设置图标', 'Show settings icon')
+    }
+    const settingsIconTip = document.getElementById('lbl_settings-icon-tip')
+    if (settingsIconTip) {
+        settingsIconTip.textContent = addonText(
+            '关闭后，点击页面右下角空白处仍可打开设置。',
+            'When turned off, clicking the bottom-right corner will still open settings.',
+        )
+    }
+    const notesEnableLabel = document.getElementById('lbl_notes-enable')
+    if (notesEnableLabel) {
+        notesEnableLabel.textContent = addonText('在右上角工具栏显示', 'Show in top-right toolbar')
+    }
+    const pmdrEnableLabel = document.getElementById('lbl_pomodoro-enable')
+    if (pmdrEnableLabel) {
+        pmdrEnableLabel.textContent = addonText('在右上角工具栏显示', 'Show in top-right toolbar')
+    }
+    const spotlightHint = document.getElementById('lbl_spotlight-hint')
+    if (spotlightHint) {
+        spotlightHint.textContent = addonText(
+            'Spotlight 快捷方式：首页直接打字、按 / 或 Ctrl+K 呼出；Alt+Q 打开纯壁纸新标签页。',
+            'Spotlight shortcuts: type anywhere, press / or Ctrl+K to open; Alt+Q opens a clean wallpaper tab.',
+        )
+    }
+    const resetFrecencyLabel = document.getElementById('lbl_reset-frecency')
+    if (resetFrecencyLabel) {
+        resetFrecencyLabel.textContent = addonText('重置搜索排序记录', 'Reset search ranking')
+    }
+    const resetFrecencyBtn = document.getElementById('b_reset-frecency')
+    if (resetFrecencyBtn) {
+        resetFrecencyBtn.textContent = addonText('重置', 'Reset')
+    }
     for (const def of TAB_DEFS) {
         const btn = tabButtons.get(def.id)
         if (btn) btn.textContent = addonText(def.zh, def.en)
@@ -506,7 +540,7 @@ function mountSettingsChrome(): void {
     injectLinkManagerShortcut(settings)
     setupCollapsibleJson(settings)
     setupMoreSections(settings)
-    setActiveTab('look', false)
+    setActiveTab('general', false)
     syncLabels()
 
     // Wait briefly so settings.ts populates initial input values before reading range text

@@ -222,11 +222,18 @@ body.addon-settings-open #show-settings {
 }
 
 /* Tab visibility & search filtering */
+#settings[data-active-tab='general']:not(.addon-set-searching) [data-addon-tab]:not([data-addon-tab='general']),
 #settings[data-active-tab='look']:not(.addon-set-searching) [data-addon-tab]:not([data-addon-tab='look']),
 #settings[data-active-tab='widgets']:not(.addon-set-searching) [data-addon-tab]:not([data-addon-tab='widgets']),
-#settings[data-active-tab='search']:not(.addon-set-searching) [data-addon-tab]:not([data-addon-tab='search']),
-#settings[data-active-tab='general']:not(.addon-set-searching) [data-addon-tab]:not([data-addon-tab='general']) {
+#settings[data-active-tab='data']:not(.addon-set-searching) [data-addon-tab]:not([data-addon-tab='data']) {
     display: none;
+}
+
+.addon-set-hint {
+    margin: 4px 0;
+    font-size: 12px;
+    line-height: 1.5;
+    opacity: 0.68;
 }
 
 #settings.addon-set-searching [data-addon-tab]:not(.addon-set-match) {

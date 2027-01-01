@@ -111,8 +111,8 @@
 
 /* Dropdowns: Weather Options */
 
-#main_options.shown {
-    max-height: 1450px;
+#weather_options.shown {
+    max-height: 1100px;
 }
 
 #weather_provider.shown {

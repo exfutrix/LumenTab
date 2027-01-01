@@ -17,7 +17,7 @@ import {
     resolveQuickAddEscapeAction,
 } from '../../src/scripts/addons/quick-add.ts'
 import { isSoftwareWebglRenderer } from '../../src/scripts/startup/potato.ts'
-import { withExportableAddons } from '../../src/scripts/settings.ts'
+import { resolveMainSectionSwitches, withExportableAddons } from '../../src/scripts/settings.ts'
 import { classifyLocalBackgroundFile } from '../../src/scripts/features/backgrounds/local.ts'
 import type { LinkElem } from '../../src/types/shared.ts'
 import { matchesWithPinyin } from '../../src/scripts/addons/pinyin.ts'
@@ -58,6 +58,7 @@ import {
 } from '../../src/scripts/addons/rain-window.ts'
 import {
     ADDON_CONFIG_KEY,
+    clearSpotlightFrecency,
     computeFrecencyBoost,
     getFrecencyEntry,
     importAddonConfig,
@@ -1367,4 +1368,70 @@ Deno.test('Settings range formatting and skip set cover real input IDs and units
     assertEquals(formatRangeValueForId('i_blur', '15'), '15px')
     assertEquals(formatRangeValueForId('i_bright', '0.8'), '80%')
     assertEquals(formatRangeValueForId('i_row', '6'), '6')
+})
+
+Deno.test('Settings Step 2: 4-tab reorg, trimmed legacy form, layout collapsible, positive labels, zero duplicate IDs', async () => {
+    const settingsHtml = await Deno.readTextFile(new URL('../../src/settings.html', import.meta.url))
+    assertEquals(settingsHtml.includes('f_addlink'), false)
+    assertEquals(settingsHtml.includes('i_addlink'), false)
+    assertEquals(settingsHtml.includes('id="i_main"'), false)
+    assertEquals(settingsHtml.includes('id="main_options"'), false)
+    assertEquals(settingsHtml.includes('value="disabled"'), false)
+
+    for (
+        const marker of [
+            'id="i_weather-on"',
+            'id="weather_options"',
+            'data-more-group="layout"',
+            'id="lbl_settings-icon"',
+            'id="lbl_notes-enable"',
+            'id="lbl_pomodoro-enable"',
+            'id="lbl_spotlight-hint"',
+            'id="b_reset-frecency"',
+        ]
+    ) {
+        assertEquals(settingsHtml.includes(marker), true, `missing marker ${marker}`)
+    }
+
+    const ids = [...settingsHtml.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1])
+    const seen = new Set<string>()
+    const duplicates: string[] = []
+    for (const id of ids) {
+        if (seen.has(id)) duplicates.push(id)
+        seen.add(id)
+    }
+    assertEquals(duplicates, [], `duplicate IDs found: ${duplicates.join(', ')}`)
+
+    const panelTs = await Deno.readTextFile(new URL('../../src/scripts/addons/settings-panel.ts', import.meta.url))
+    assertEquals(panelTs.includes("export type SettingsTabId = 'general' | 'look' | 'widgets' | 'data'"), true)
+    assertEquals(panelTs.includes("if (tab === 'data')"), true)
+    assertEquals(panelTs.includes("document.dispatchEvent(new Event('addon-settings-json-open'))"), true)
+})
+
+Deno.test('Weather and Greetings independent switches map legacy main + hide cleanly', () => {
+    assertEquals(resolveMainSectionSwitches({ main: true, hide: {} }), { weatherOn: true, greetingsOn: true })
+    assertEquals(resolveMainSectionSwitches({ main: false, hide: {} }), { weatherOn: false, greetingsOn: false })
+    assertEquals(resolveMainSectionSwitches({ main: true, hide: { greetings: true } }), {
+        weatherOn: true,
+        greetingsOn: false,
+    })
+    assertEquals(resolveMainSectionSwitches({ main: true, hide: { weatherdesc: true, weathericon: true } }), {
+        weatherOn: false,
+        greetingsOn: true,
+    })
+    assertEquals(resolveMainSectionSwitches({ main: true, hide: { weatherdesc: true, weathericon: false } }), {
+        weatherOn: true,
+        greetingsOn: true,
+    })
+})
+
+Deno.test('Spotlight frecency reset clears recorded entries and reports count', () => {
+    resetAddonConfig()
+    recordLinkFrecency('https://github.com/exfutrix/LumenTab', 1000)
+    recordLinkFrecency('https://deno.com/', 2000)
+    assertEquals(Object.keys(readAddonConfig().spotlight.frecency).length, 2)
+    assertEquals(clearSpotlightFrecency(), 2)
+    assertEquals(Object.keys(readAddonConfig().spotlight.frecency).length, 0)
+    assertEquals(clearSpotlightFrecency(), 0)
+    resetAddonConfig()
 })

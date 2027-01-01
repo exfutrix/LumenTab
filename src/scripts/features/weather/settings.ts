@@ -62,10 +62,7 @@ export async function weatherUpdate(update: WeatherUpdate): Promise<void> {
     }
 
     if (update.unhide) {
-        const { weatherdesc, weathericon } = hide || {}
-        if (weatherdesc && weathericon) {
-            weatherCacheControl(weather)
-        }
+        weatherCacheControl(weather, lastWeather)
     }
 
     if (update.suggestions) {

@@ -88,6 +88,10 @@ export function toggleWidgetInSettings(states: [Widgets, boolean][]): void {
             input.checked = on
         }
 
+        if (widget === 'main' && !document.getElementById('main_options')) {
+            continue
+        }
+
         toggleSettingsDropdown(`${widget}_options`, on)
     }
 }

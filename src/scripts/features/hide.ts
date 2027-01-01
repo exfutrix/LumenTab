@@ -19,7 +19,7 @@ export async function hideElements(hide?: Hide, options?: { isEvent: true }): Pr
             ...incoming,
         }
 
-        storage.sync.set({ hide: newhide })
+        await storage.sync.set({ hide: newhide })
     }
 
     const effective = options?.isEvent ? incoming : resolveInitialHide(incoming)

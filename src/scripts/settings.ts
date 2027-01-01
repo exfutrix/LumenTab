@@ -32,7 +32,12 @@ import { debounce } from './utils/debounce.ts'
 import { langList } from './langs.ts'
 import { storage } from './storage.ts'
 import { parse } from './utils/parse.ts'
-import { type AddonConfig, getExportableAddonConfig, importAddonConfig } from './addons/addon-store.ts'
+import {
+    type AddonConfig,
+    clearSpotlightFrecency,
+    getExportableAddonConfig,
+    importAddonConfig,
+} from './addons/addon-store.ts'
 import { showAddonToast } from './addons/addon-toast.ts'
 import { addonText } from './addons/addon-i18n.ts'
 
@@ -225,6 +230,18 @@ function settingsToggle(event?: CustomEvent): void {
     document.dispatchEvent(new Event('close-edit'))
 }
 
+export function resolveMainSectionSwitches(data: Pick<Sync, 'main' | 'hide'>): {
+    weatherOn: boolean
+    greetingsOn: boolean
+} {
+    const mainOn = data.main !== false
+    const weatherHidden = Boolean(data.hide?.weatherdesc && data.hide?.weathericon)
+    return {
+        weatherOn: mainOn && !weatherHidden,
+        greetingsOn: mainOn && !data.hide?.greetings,
+    }
+}
+
 function initOptionsValues(data: Sync, local: Local): void {
     const domsettings = document.getElementById('settings') as HTMLElement
     const userQuotes = data.quotes?.userlist?.[0] ? data.quotes?.userlist : undefined
@@ -297,7 +314,9 @@ function initOptionsValues(data: Sync, local: Local): void {
     setFormInput('i_gistsync', 'github_pat_XX000X00X', local?.gistToken)
     setFormInput('i_urlsync', 'https://pastebin.com/raw/y7XhhiDs', local?.distantUrl)
 
-    setCheckbox('i_settingshide', data.hide?.settingsicon ?? false)
+    const { weatherOn, greetingsOn } = resolveMainSectionSwitches(data)
+
+    setCheckbox('i_settingshide', !(data.hide?.settingsicon ?? false))
     setCheckbox('i_background-credits', data.hide?.credits === false)
     setCheckbox('i_background-mute-videos', data.backgrounds.mute ?? true)
     setCheckbox('i_quicklinks', data.quicklinks)
@@ -307,9 +326,9 @@ function initOptionsValues(data: Sync, local: Local): void {
     setCheckbox('i_analog', data.clock?.analog ?? false)
     setCheckbox('i_seconds', data.clock?.seconds ?? false)
     setCheckbox('i_worldclocks', data.clock?.worldclocks ?? false)
-    setCheckbox('i_main', data.main)
+    setCheckbox('i_weather-on', weatherOn)
     setCheckbox('i_show_unit', data.weather.show_unit ?? false)
-    setCheckbox('i_greethide', !data.hide?.greetings)
+    setCheckbox('i_greethide', greetingsOn)
     setCheckbox('i_notes', data.notes?.on ?? false)
     setCheckbox('i_quotes', data.quotes?.on ?? false)
     setCheckbox('i_pomodoro', data.pomodoro?.on ?? false)
@@ -355,7 +374,7 @@ function initOptionsValues(data: Sync, local: Local): void {
 
     // Activate feature options
     toggleSettingsDropdown('analog_options', data.clock.analog)
-    toggleSettingsDropdown('greetings_options', !data.hide?.greetings)
+    toggleSettingsDropdown('greetings_options', greetingsOn)
     toggleSettingsDropdown('greetingscustom_options', data.greetingsmode === 'custom')
     toggleSettingsDropdown('digital_options', !data.clock.analog)
     toggleSettingsDropdown('ampm_label', data.clock.ampm)
@@ -368,7 +387,7 @@ function initOptionsValues(data: Sync, local: Local): void {
     // the events for these are in toggleWidgetInSettings()
     toggleSettingsDropdown('quicklinks_options', data.quicklinks)
     toggleSettingsDropdown('time_options', data.time)
-    toggleSettingsDropdown('main_options', data.main)
+    toggleSettingsDropdown('weather_options', weatherOn)
     toggleSettingsDropdown('pomodoro_options', data.pomodoro.on)
     toggleSettingsDropdown('notes_options', data.notes?.on ?? false)
     toggleSettingsDropdown('quotes_options', data.quotes?.on)
@@ -386,7 +405,6 @@ function initOptionsValues(data: Sync, local: Local): void {
     paramId('b_showbackgrounds').classList.toggle('on', data?.linkbackgrounds ?? true)
 
     // Time & main hide elems
-    const disableWeather = data.hide?.weatherdesc && data.hide?.weathericon
     const descOnly = data.hide?.weatherdesc
     const iconOnly = data.hide?.weathericon
     const dateOnly = data.hide?.clock
@@ -400,11 +418,9 @@ function initOptionsValues(data: Sync, local: Local): void {
         hideTime = 'clock'
     }
 
-    if (disableWeather) {
-        hideWeather = 'disabled'
-    } else if (descOnly) {
+    if (descOnly && !iconOnly) {
         hideWeather = 'desc'
-    } else if (iconOnly) {
+    } else if (iconOnly && !descOnly) {
         hideWeather = 'icon'
     }
 
@@ -496,7 +512,7 @@ function initOptionsEvents(): void {
     })
 
     onclickdown(paramId('i_settingshide'), (_, target) => {
-        hideElements({ settingsicon: target.checked }, { isEvent: true })
+        hideElements({ settingsicon: !target.checked }, { isEvent: true })
     })
 
     onclickdown(paramId('i_background-credits'), (_, target) => {
@@ -507,23 +523,6 @@ function initOptionsEvents(): void {
 
     onclickdown(paramId('i_quicklinks'), (_, target) => {
         moveElements(undefined, { widget: ['quicklinks', target.checked] })
-    })
-
-    paramId('f_addlink').addEventListener('submit', function (this, event: SubmitEvent): void {
-        event.preventDefault()
-
-        quickLinks(undefined, {
-            addLinks: [
-                {
-                    title: paramId('i_addlink-title').value,
-                    url: paramId('i_addlink-url').value,
-                },
-            ],
-        })
-
-        paramId('i_addlink-url').value = ''
-        paramId('i_addlink-title').value = ''
-        this.classList.remove('valid')
     })
 
     onclickdown(paramId('i_linkgroups'), (_, target) => {
@@ -742,10 +741,33 @@ function initOptionsEvents(): void {
         hideElements({ clock: this.value === 'clock', date: this.value === 'date' }, { isEvent: true })
     })
 
-    // Weather
+    // Weather & Greetings (split independent toggles backed by main + hide)
 
-    onclickdown(paramId('i_main'), (_, target) => {
-        moveElements(undefined, { widget: ['main', target.checked] })
+    const applyMainSplitToggle = async (weatherOn: boolean, greetingsOn: boolean): Promise<void> => {
+        toggleSettingsDropdown('weather_options', weatherOn)
+        toggleSettingsDropdown('greetings_options', greetingsOn)
+
+        let weatherdesc = true
+        let weathericon = true
+        if (weatherOn) {
+            const mode = paramId('i_weatherhide')?.value || 'all'
+            weatherdesc = mode === 'desc'
+            weathericon = mode === 'icon'
+        }
+
+        await hideElements({ greetings: !greetingsOn, weatherdesc, weathericon }, { isEvent: true })
+        const { main } = await storage.sync.get('main')
+        const wantMain = weatherOn || greetingsOn
+
+        if (wantMain !== Boolean(main)) {
+            moveElements(undefined, { widget: ['main', wantMain] })
+        } else if (weatherOn) {
+            weather(undefined, { unhide: true })
+        }
+    }
+
+    onclickdown(paramId('i_weather-on'), () => {
+        void applyMainSplitToggle(paramId('i_weather-on').checked, paramId('i_greethide').checked)
     })
 
     paramId('i_geol').addEventListener('change', function (this: HTMLInputElement): void {
@@ -783,8 +805,8 @@ function initOptionsEvents(): void {
     })
 
     paramId('i_weatherhide').addEventListener('change', function (this: HTMLInputElement): void {
-        const weatherdesc = this.value === 'disabled' || this.value === 'desc'
-        const weathericon = this.value === 'disabled' || this.value === 'icon'
+        const weatherdesc = this.value === 'desc'
+        const weathericon = this.value === 'icon'
         hideElements({ weatherdesc, weathericon }, { isEvent: true })
         weather(undefined, { unhide: true })
     })
@@ -793,9 +815,8 @@ function initOptionsEvents(): void {
         weather(undefined, { show_unit: target.checked })
     })
 
-    onclickdown(paramId('i_greethide'), (_, target) => {
-        toggleSettingsDropdown('greetings_options', target.checked)
-        hideElements({ greetings: !target.checked }, { isEvent: true })
+    onclickdown(paramId('i_greethide'), () => {
+        void applyMainSplitToggle(paramId('i_weather-on').checked, paramId('i_greethide').checked)
     })
 
     // Greetings
@@ -883,6 +904,15 @@ function initOptionsEvents(): void {
 
     onclickdown(paramId('i_sbnewtab'), (_, target) => {
         searchbar(undefined, { newtab: target.checked })
+    })
+
+    paramId('b_reset-frecency')?.addEventListener('click', () => {
+        const cleared = clearSpotlightFrecency()
+        showAddonToast(
+            cleared > 0
+                ? addonText('已重置搜索排序记录', 'Search ranking history reset')
+                : addonText('暂无搜索排序记录可重置', 'No search ranking history to reset'),
+        )
     })
 
     // Quotes
@@ -1257,8 +1287,6 @@ function translatePlaceholders(): void {
         ['i_sbrequest', 'Search query: %s'],
         ['css-editor-textarea', 'Type in your custom CSS'],
         ['i_importtext', 'or paste as text'],
-        ['i_addlink-title', 'Title'],
-        ['i_addlink-url', 'example.com'],
         ['i_qtlist', 'Author, Your quote.\nAuthor, Your second quote.'],
     ]
 
