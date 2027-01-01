@@ -32,6 +32,7 @@ export const BUNDLED_BRAND_ICONS: Record<string, string> = {
     'github.com': 'github.png',
     'youtube.com': 'youtube.png',
     'bilibili.com': 'bilibili.png',
+    'translate.google.com': 'translate.ico',
     'google.com': 'google.ico',
     'baidu.com': 'baidu.png',
     'zhihu.com': 'zhihu.png',
@@ -50,12 +51,15 @@ export const BUNDLED_BRAND_ICONS: Record<string, string> = {
     'huggingface.co': 'huggingface.svg',
 }
 
+// Brand icons that must not leak onto sibling subdomains (maps.google.com is not the search G)
+const EXACT_ONLY = new Set(['google.com'])
+
 export function getBundledIconUrl(rawUrl: string, files: Record<string, string> = BUNDLED_BRAND_ICONS): string {
     try {
-        const host = new URL(rawUrl).hostname.toLowerCase()
+        const host = new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, '')
         // longest suffix wins so gemini.google.com beats google.com
         const keys = Object.keys(files).sort((a, b) => b.length - a.length)
-        const hit = keys.find((k) => host === k || host.endsWith(`.${k}`))
+        const hit = keys.find((k) => host === k || (!EXACT_ONLY.has(k) && host.endsWith(`.${k}`)))
         return hit && files[hit] ? `src/assets/brands/${files[hit]}` : ''
     } catch {
         return ''
