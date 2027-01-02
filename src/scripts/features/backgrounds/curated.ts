@@ -260,14 +260,14 @@ export const CURATED_DAYLIGHT_WALLPAPERS: ReadonlyArray<CuratedWallpaper> = [
     },
     {
         id: 'wm-79529895',
-        period: 'noon',
+        period: 'evening',
         author: 'Jakub Fryš',
         page: 'https://commons.wikimedia.org/wiki/File%3AEvening_on_Kathleen_Lake.jpg',
         full:
             'https://upload.wikimedia.org/wikipedia/commons/thumb/5/5b/Evening_on_Kathleen_Lake.jpg/1920px-Evening_on_Kathleen_Lake.jpg',
         small:
             'https://upload.wikimedia.org/wikipedia/commons/thumb/5/5b/Evening_on_Kathleen_Lake.jpg/960px-Evening_on_Kathleen_Lake.jpg',
-        color: '#2d4559',
+        color: '#3c2f3b',
     },
     {
         id: 'wm-156312259',

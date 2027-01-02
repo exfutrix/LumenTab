@@ -115,8 +115,20 @@ Deno.test('Batch 4: aurora presets apply cleanly and respect reduced-motion + po
 
     const bgCss = await Deno.readTextFile(new URL('../../src/styles/interface/background.css', import.meta.url))
     assertEquals(bgCss.includes('prefers-reduced-motion: reduce'), true)
+    assertEquals(bgCss.includes('aurora-wave-sweep'), true)
     assertEquals(bgCss.includes('body.potato #background-aurora::before'), true)
+    assertEquals(bgCss.includes('body.potato #background-aurora .aurora-wave'), true)
     assertEquals(bgCss.includes('animation: none !important'), true)
+    assertEquals(bgCss.includes('filter: none !important'), true)
+})
+
+Deno.test('Batch 4 P2: Evening_on_Kathleen_Lake is bucketed in evening and oklch-guard skips duplicate CORS probe when color meta exists', async () => {
+    const { CURATED_DAYLIGHT_WALLPAPERS } = await import('../../src/scripts/features/backgrounds/curated.ts')
+    const item = CURATED_DAYLIGHT_WALLPAPERS.find((w) => w.id === 'wm-79529895')
+    assertEquals(item?.period, 'evening')
+
+    const guardTs = await Deno.readTextFile(new URL('../../src/scripts/addons/oklch-guard.ts', import.meta.url))
+    assertEquals(guardTs.includes('if (tainted && !meta)'), true)
 })
 
 Deno.test('Batch 4: geocodeCityOpenMeteo reuses suggestion cache so submit fires only once', async () => {

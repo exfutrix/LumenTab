@@ -323,11 +323,11 @@ export function analyzeBackgroundEvent(
         if (meta) {
             applyOklchVisualTokens(meta, true)
         }
-        if (tainted) {
+        if (tainted && !meta) {
             const src = detail.img.currentSrc || detail.img.src
             if (detail.img.crossOrigin !== 'anonymous' && /^https?:\/\//i.test(src)) {
-                probeCrossOriginImage(src, seq, detail.color, Boolean(meta))
-            } else if (!meta) {
+                probeCrossOriginImage(src, seq, detail.color, false)
+            } else {
                 applyOklchVisualTokens(null, true)
             }
         }
