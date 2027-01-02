@@ -127,7 +127,6 @@ html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #link-mini .addo
 
 html[data-wallpaper-ink='dark'] body:not(.addon-pomodoro-shown) #linkblocks.backgrounds .link .link-icon {
     background-color: rgb(15 23 42 / 0.06);
-    border-color: rgb(15 23 42 / 0.12);
     box-shadow: 0 4px 12px rgb(15 23 42 / 0.08);
 }
 

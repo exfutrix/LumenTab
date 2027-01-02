@@ -204,55 +204,113 @@ export function buildFaviconCandidates(rawUrl: string, onlineEnhance: boolean, r
     return [...new Set(list)]
 }
 
+let nextIconLoadToken = 0
+const ICON_PROBE_TIMEOUT_MS = 2500
+
+function setIconLoadingState(img: HTMLImageElement, loading: boolean): void {
+    img.classList.toggle('is-icon-loading', loading)
+    img.closest('.link-icon')?.classList.toggle('is-icon-loading', loading)
+}
+
 export function loadFaviconWithFallback(
     img: HTMLImageElement,
     rawUrl: string,
     title: string,
     options: { onlineEnhance: boolean; online?: boolean; refresh?: number },
 ): void {
+    const token = String(++nextIconLoadToken)
+    img.dataset.iconLoadId = token
     const fallbackSvg = createMonogramSvgDataUri(title, rawUrl)
     const candidates = buildFaviconCandidates(rawUrl, options.onlineEnhance, options.refresh)
     const isOnline = options.online ?? navigator.onLine
 
-    if (candidates.length === 0) {
+    const commit = (src: string): void => {
+        if (img.dataset.iconLoadId !== token) {
+            return
+        }
         img.onload = null
         img.onerror = null
-        img.src = fallbackSvg
+        img.src = src
+        setIconLoadingState(img, false)
+    }
+
+    if (candidates.length === 0) {
+        commit(fallbackSvg)
         return
     }
 
     const first = candidates[0]
-    if (!isOnline && /^https?:\/\//i.test(first)) {
-        img.onload = null
-        img.onerror = null
-        img.src = fallbackSvg
+    const isRemote = /^https?:\/\//i.test(first)
+    if (!isRemote) {
+        commit(first)
         return
+    }
+    if (!isOnline) {
+        commit(fallbackSvg)
+        return
+    }
+
+    // Keep already-visible icons painted while probing new candidates on refresh/toggle
+    const hasLoadedImage = img.complete && img.naturalWidth > 0 && Boolean(img.getAttribute('src'))
+    if (!hasLoadedImage) {
+        setIconLoadingState(img, true)
     }
 
     let index = 0
     const tryNext = (): void => {
+        if (img.dataset.iconLoadId !== token) {
+            return
+        }
         if (index >= candidates.length) {
-            img.onload = null
-            img.onerror = null
-            img.src = fallbackSvg
+            commit(fallbackSvg)
             return
         }
         const candidate = candidates[index++]
         const isDdg = candidate.startsWith('https://icons.duckduckgo.com/')
-        img.onload = () => {
-            img.onload = null
-            img.onerror = null
+        const probe = new Image()
+        let settled = false
+        const timer = globalThis.setTimeout(() => {
+            if (settled) return
+            settled = true
+            probe.onload = null
+            probe.onerror = null
             if (isDdg) {
-                clearDdgHostFailure(rawUrl)
+                markDdgHostFailed(rawUrl)
             }
-        }
-        img.onerror = () => {
+            tryNext()
+        }, ICON_PROBE_TIMEOUT_MS)
+
+        probe.onload = () => {
+            if (settled) return
+            settled = true
+            globalThis.clearTimeout(timer)
+            if (img.dataset.iconLoadId !== token) {
+                return
+            }
+            if (probe.naturalWidth > 0) {
+                if (isDdg) {
+                    clearDdgHostFailure(rawUrl)
+                }
+                commit(candidate)
+                return
+            }
             if (isDdg) {
                 markDdgHostFailed(rawUrl)
             }
             tryNext()
         }
-        img.src = candidate
+
+        probe.onerror = () => {
+            if (settled) return
+            settled = true
+            globalThis.clearTimeout(timer)
+            if (isDdg) {
+                markDdgHostFailed(rawUrl)
+            }
+            tryNext()
+        }
+
+        probe.src = candidate
     }
 
     tryNext()

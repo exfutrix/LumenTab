@@ -1,7 +1,7 @@
 import { addGroup, changeGroupTitle, deleteGroup, initGroups, moveGroups, toggleGroups } from './groups.ts'
 import { initBookmarkSync, syncBookmarks } from './bookmarks.ts'
 import { openContextMenu } from '../contextmenu.ts'
-import { createMonogramSvgDataUri, loadFaviconWithFallback } from './favicon.ts'
+import { clearDdgHostFailure, createMonogramSvgDataUri, loadFaviconWithFallback } from './favicon.ts'
 import { storeIconFile } from './fileicons.ts'
 import { folderClick } from './folders.ts'
 import { startDrag } from './drag.ts'
@@ -398,6 +398,29 @@ function createIcons(local: Local): void {
             })
         } else if (!navigator.onLine && /^https?:\/\//i.test(url)) {
             img.src = fallbackSvg
+        } else if (/^https?:\/\//i.test(url)) {
+            const probe = new Image()
+            img.classList.add('is-icon-loading')
+            img.closest('.link-icon')?.classList.add('is-icon-loading')
+            const finish = (src: string): void => {
+                img.src = src
+                img.classList.remove('is-icon-loading')
+                img.closest('.link-icon')?.classList.remove('is-icon-loading')
+            }
+            const timer = globalThis.setTimeout(() => {
+                probe.onload = null
+                probe.onerror = null
+                finish(fallbackSvg)
+            }, 2500)
+            probe.onload = () => {
+                globalThis.clearTimeout(timer)
+                finish(probe.naturalWidth > 0 ? url : fallbackSvg)
+            }
+            probe.onerror = () => {
+                globalThis.clearTimeout(timer)
+                finish(fallbackSvg)
+            }
+            probe.src = url
         } else {
             img.onerror = () => {
                 img.onerror = null
@@ -997,17 +1020,22 @@ async function moveToGroup({ ids, target }: MoveToGroup, data: Sync): Promise<Sy
 }
 
 function refreshIcons(ids: string[], data: Sync): Sync {
+    const unixDate = Date.now().toString()
     for (const id of ids) {
         const link = data[id] as LinkElem
 
-        if (link._id) {
-            const unixDate = Date.now().toString()
-
+        if (link?._id) {
             if (!link.icon || link.icon.type === 'auto') {
-                link.icon = link.icon ?? { type: 'auto', value: '' } // when link was just added, it doesn't have the icon property, so creates it
-                link.icon.value = getDefaultIcon(link.url) + `?r=${unixDate}`
-            } else if (link.icon.type === 'url') {
-                link.icon.value = `${link.icon.value}?r=${unixDate}`
+                clearDdgHostFailure(link.url)
+                link.icon = { type: 'auto', value: undefined }
+            } else if (link.icon.type === 'url' && link.icon.value) {
+                try {
+                    const parsed = new URL(link.icon.value)
+                    parsed.searchParams.set('r', unixDate)
+                    link.icon.value = parsed.href
+                } catch {
+                    link.icon.value = `${link.icon.value.split('?')[0]}?r=${unixDate}`
+                }
             }
 
             data[id] = link

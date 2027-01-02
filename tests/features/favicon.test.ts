@@ -9,6 +9,7 @@ import {
     getDirectFaviconUrl,
     getDuckDuckGoFaviconUrl,
     isDdgHostNegativelyCached,
+    loadFaviconWithFallback,
     markDdgHostFailed,
 } from '../../src/scripts/features/links/favicon.ts'
 
@@ -69,4 +70,28 @@ Deno.test('DuckDuckGo favicon URL strips pathname and respects onlineEnhance tog
         'https://chat.qwen.ai/apple-touch-icon.png',
     ])
     clearDdgHostFailure('https://chat.qwen.ai/')
+})
+
+Deno.test('loadFaviconWithFallback sets bundled/offline icons immediately without loading flash', async () => {
+    const bundledImg = document.createElement('img')
+    bundledImg.classList.add('is-icon-loading')
+    loadFaviconWithFallback(bundledImg, 'https://github.com/exfutrix/LumenTab', 'GitHub', {
+        onlineEnhance: false,
+        online: false,
+    })
+    assertEquals(bundledImg.getAttribute('src'), 'src/assets/brands/github.png')
+    assertEquals(bundledImg.classList.contains('is-icon-loading'), false)
+
+    const offlineImg = document.createElement('img')
+    offlineImg.classList.add('is-icon-loading')
+    loadFaviconWithFallback(offlineImg, 'https://chat.qwen.ai/', 'Qwen', {
+        onlineEnhance: true,
+        online: false,
+    })
+    assertEquals(offlineImg.getAttribute('src')?.startsWith('data:image/svg+xml;charset=utf-8,'), true)
+    assertEquals(offlineImg.classList.contains('is-icon-loading'), false)
+
+    const linksCss = await Deno.readTextFile(new URL('../../src/styles/features/links.css', import.meta.url))
+    assertEquals(/\.backgrounds\s+\.link\s+\.link-icon\s*\{[^}]*border:\s*none;/s.test(linksCss), true)
+    assertEquals(linksCss.includes('.is-icon-loading'), true)
 })
