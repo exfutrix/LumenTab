@@ -13,6 +13,7 @@ import { moveElements } from './features/move/index.ts'
 import { hideElements } from './features/hide.ts'
 import { linksImport } from './features/links/bookmarks.ts'
 import { quickLinks, refreshAutoLinkIcons } from './features/links/index.ts'
+import { clearAllFaviconFailures } from './features/links/favicon.ts'
 import { searchbar } from './features/searchbar.ts'
 import { weather } from './features/weather/index.ts'
 import { quotes } from './features/quotes.ts'
@@ -262,7 +263,8 @@ function initOptionsValues(data: Sync, local: Local): void {
     setInput('i_row', data.linksrow || 8)
     setInput('i_icon_radius', data.linkiconradius || 1.1)
     setInput('i_linkstyle', data.linkstyle || 'default')
-    setInput('i_type', data.backgrounds.type || 'images')
+    setInput('i_type', data.backgrounds.type === 'videos' ? 'images' : (data.backgrounds.type || 'images'))
+    setInput('i_aurora', data.backgrounds.aurora || 'borealis')
     setInput('i_freq', data.backgrounds?.frequency || 'hour')
     setInput('i_dark', data.dark || 'system')
     setInput('i_favicon', data.favicon ?? '')
@@ -289,7 +291,10 @@ function initOptionsValues(data: Sync, local: Local): void {
     setInput('i_sbengine', data.searchbar?.engine || 'google')
     setInput('i_sbrequest', data.searchbar?.request || '')
     setInput('i_qtfreq', data.quotes?.frequency || 'day')
-    setInput('i_qttype', data.quotes?.type || 'classic')
+    setInput(
+        'i_qttype',
+        data.quotes?.type === 'user' || data.quotes?.type === 'url' ? data.quotes.type : 'classic',
+    )
     setInput('i_qtlist', userQuotes ?? '')
     setInput('i_qturl', data.quotes?.url ?? '')
     setInput('i_clockface', data.analogstyle?.face || 'none')
@@ -302,7 +307,7 @@ function initOptionsValues(data: Sync, local: Local): void {
     setInput('i_greetsize', data.greetingsize ?? 3)
     setInput('i_greetmode', data.greetingsmode ?? 'auto')
     setInput('i_timezone', data.clock?.timezone || 'auto')
-    setInput('i_geol', data.weather?.geolocation || 'approximate')
+    setInput('i_geol', data.weather?.geolocation === 'precise' ? 'precise' : 'off')
     setInput('i_units', data.weather?.unit ?? 'metric')
     setInput('i_forecast', data.weather?.forecast || 'auto')
     setInput('i_temp', data.weather?.temperature || 'actual')
@@ -312,7 +317,10 @@ function initOptionsValues(data: Sync, local: Local): void {
     setInput('i_font-color', data.font.color ?? '#ffffff')
     setInput('i_size', data.font?.size || (IS_MOBILE ? '11' : '14'))
 
-    setInput('i_synctype', local.syncType ?? (PLATFORM === 'online' ? 'off' : 'browser'))
+    setInput(
+        'i_synctype',
+        local.syncType === 'url' ? 'off' : (local.syncType ?? (PLATFORM === 'online' ? 'off' : 'browser')),
+    )
     setInput('i_pmdr_volume', data.pomodoro?.volume ?? 0.7)
     setInput('i_pmdr_alarms', data.pomodoro?.alarm ?? 'marimba')
     setInput('i_pmdr_break', data.pomodoro?.timeFor.break / 60)
@@ -322,7 +330,6 @@ function initOptionsValues(data: Sync, local: Local): void {
     setFormInput('i_city', local.lastWeather?.approximation?.city ?? 'Paris', data.weather.city)
     setFormInput('i_customfont', systemfont.placeholder, data.font?.family)
     setFormInput('i_gistsync', 'github_pat_XX000X00X', local?.gistToken)
-    setFormInput('i_urlsync', 'https://pastebin.com/raw/y7XhhiDs', local?.distantUrl)
 
     const { weatherOn, greetingsOn } = resolveMainSectionSwitches(data)
 
@@ -408,8 +415,7 @@ function initOptionsValues(data: Sync, local: Local): void {
     setInput('i_pagecolumns', selectedLayout)
 
     // Link show title
-    paramId('b_showtitles').classList.toggle('on', data?.linktitles ?? true)
-    paramId('b_showbackgrounds').classList.toggle('on', data?.linkbackgrounds ?? true)
+    setCheckbox('i_linktitles', data?.linktitles ?? true)
 
     // Time & main hide elems
     const descOnly = data.hide?.weatherdesc
@@ -536,6 +542,7 @@ function initOptionsEvents(): void {
                 return
             }
             setOnlineEnhanceEnabled(true)
+            clearAllFaviconFailures()
             await syncBackgroundOnlineMode(true)
             refreshAutoLinkIcons()
             return
@@ -568,15 +575,9 @@ function initOptionsEvents(): void {
         quickLinks(undefined, { styles: { style: this.value } })
     })
 
-    onclickdown(paramId('b_showtitles'), (_, target) => {
+    onclickdown(paramId('i_linktitles'), (_, target) => {
         quickLinks(undefined, {
-            styles: { titles: !target.classList.contains('on') },
-        })
-    })
-
-    onclickdown(paramId('b_showbackgrounds'), (_, target) => {
-        quickLinks(undefined, {
-            styles: { backgrounds: !target.classList.contains('on') },
+            styles: { titles: target.checked },
         })
     })
 
@@ -605,26 +606,16 @@ function initOptionsEvents(): void {
         backgroundUpdate({ type: this.value })
     })
 
+    paramId('i_aurora').addEventListener('change', function (this: HTMLInputElement): void {
+        backgroundUpdate({ aurora: this.value })
+    })
+
     paramId('b_solid-background').addEventListener('click', function (): void {
         paramId('i_solid-background').click()
     })
 
     paramId('i_solid-background').addEventListener('input', function (): void {
         backgroundUpdate({ color: this.value })
-    })
-
-    paramId('i_background-provider').addEventListener('input', function (): void {
-        backgroundUpdate({ provider: this.value })
-    })
-
-    paramId('f_background-user-coll').addEventListener('submit', function (this, event: SubmitEvent): void {
-        backgroundUpdate({ query: event })
-        event.preventDefault()
-    })
-
-    paramId('f_background-user-search').addEventListener('submit', function (this, event: SubmitEvent): void {
-        backgroundUpdate({ query: event })
-        event.preventDefault()
     })
 
     paramId('i_freq').addEventListener('change', function (this: HTMLInputElement): void {
@@ -1099,11 +1090,6 @@ function initOptionsEvents(): void {
         synchronization(undefined, { gistToken: paramId('i_gistsync').value })
     })
 
-    paramId('f_urlsync').addEventListener('submit', function (this, event): void {
-        event.preventDefault()
-        synchronization(undefined, { url: paramId('i_urlsync').value })
-    })
-
     onclickdown(paramId('b_storage-persist'), async () => {
         const persists = await navigator.storage.persist()
         synchronization(undefined, { firefoxPersist: persists })
@@ -1114,10 +1100,6 @@ function initOptionsEvents(): void {
     })
 
     onclickdown(paramId('b_gistdown'), () => {
-        synchronization(undefined, { down: true })
-    })
-
-    onclickdown(paramId('b_urldown'), () => {
         synchronization(undefined, { down: true })
     })
 

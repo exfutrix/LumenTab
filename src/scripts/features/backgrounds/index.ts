@@ -1,11 +1,11 @@
 import { applyUrls, getUrlsAsCollection, initUrlsEditor, lastUsedValidUrls, urlsCacheControl } from './urls.ts'
 import { getBuiltinDaylightList } from './builtin.ts'
-import { getCuratedPicsumList } from './picsum.ts'
+import { getCuratedDaylightList, isCuratedOnlineUrl } from './curated.ts'
+import { applyAuroraBackground, getAuroraPreset } from './aurora.ts'
 import { isOnlineEnhanceEnabled } from '../../addons/addon-store.ts'
 import { handleBackgroundActions, initBackgroundActionsEvents } from '../contextmenu.ts'
 import { toggleCredits, updateCredits } from './credits.ts'
 import { TEXTURE_RANGES } from './textures.ts'
-import { PROVIDERS } from './providers.ts'
 import {
     addLocalBackgrounds,
     initFilesSettingsOptions,
@@ -17,7 +17,6 @@ import {
 
 import { colorInput, turnRefreshButton, webkitRangeTrackColor } from '../../shared/dom.ts'
 import { daylightPeriod, needsChange, userDate } from '../../shared/time.ts'
-import { networkForm } from '../../shared/form.ts'
 import { rgbToHex } from '../../shared/generic.ts'
 import { debounce } from '../../utils/debounce.ts'
 import { storage } from '../../storage.ts'
@@ -41,17 +40,16 @@ interface CollectionSetReturn {
 interface BackgroundUpdate {
     freq?: string
     type?: string
+    aurora?: string
     blur?: string
     blurenter?: true
     color?: string
-    query?: SubmitEvent
     files?: FileList | null
     bright?: string
     fadein?: string
     refresh?: Event
     urlsapply?: true
     texture?: string
-    provider?: string
     texturecolor?: string
     texturesize?: string
     textureopacity?: string
@@ -63,18 +61,16 @@ const colorUpdateDebounce = debounce(solidUpdate, 600)
 const fadeinPreviewDebounce = debounce(previewFadein, 200)
 let fadeinTimeout: ReturnType<typeof setTimeout>
 
-const formBackgroundUserColl = networkForm('f_background-user-coll')
-const formBackgroundUserSearch = networkForm('f_background-user-search')
-
 export function backgroundsInit(sync: Sync, local: Local, init?: true): void {
+    const effectiveType = sync.backgrounds.type === 'videos' ? 'images' : sync.backgrounds.type
+
     if (init) {
         // Rush background opacity to reduce black frames
-        const type = sync.backgrounds.type
-        const isColor = type === 'color'
+        const isStatic = effectiveType === 'color' || effectiveType === 'aurora'
         const noFadeIn = sync.backgrounds.fadein === 0
         const wrapper = document.getElementById('background-wrapper')
 
-        if (isColor || noFadeIn) {
+        if (isStatic || noFadeIn) {
             wrapper?.classList.remove('hidden')
         }
 
@@ -88,35 +84,44 @@ export function backgroundsInit(sync: Sync, local: Local, init?: true): void {
         document.addEventListener('visibilitychange', pauseVideoOnVisibilityChange)
     }
 
-    toggleCredits(sync.backgrounds)
-    applyFilters(sync.backgrounds)
-    applyTexture(sync.backgrounds.texture)
-    handleBackgroundActions(sync.backgrounds)
+    const effectiveBackgrounds = effectiveType === sync.backgrounds.type
+        ? sync.backgrounds
+        : { ...sync.backgrounds, type: effectiveType }
+
+    toggleCredits(effectiveBackgrounds)
+    applyFilters(effectiveBackgrounds)
+    applyTexture(effectiveBackgrounds.texture)
+    handleBackgroundActions(effectiveBackgrounds)
     const wrapper = document.getElementById('background-wrapper')
-    const hasValidUrls = sync.backgrounds.type === 'urls' && lastUsedValidUrls(local.backgroundUrls).length > 0
-    const keepPriorBg = sync.backgrounds.type === 'urls' && !hasValidUrls &&
+    const hasValidUrls = effectiveType === 'urls' && lastUsedValidUrls(local.backgroundUrls).length > 0
+    const keepPriorBg = effectiveType === 'urls' && !hasValidUrls &&
         (wrapper?.getAttribute('data-type') === 'color' ||
+            wrapper?.getAttribute('data-type') === 'aurora' ||
             (document.getElementById('background-media')?.childElementCount ?? 0) > 0)
     if (!keepPriorBg) {
-        wrapper?.setAttribute('data-type', sync.backgrounds.type)
+        wrapper?.setAttribute('data-type', effectiveType)
     }
 
-    switch (sync.backgrounds.type) {
+    switch (effectiveType) {
         case 'files': {
-            localFilesCacheControl(sync.backgrounds, local)
+            localFilesCacheControl(effectiveBackgrounds, local)
             break
         }
         case 'urls': {
-            urlsCacheControl(sync.backgrounds, local)
+            urlsCacheControl(effectiveBackgrounds, local)
             break
         }
         case 'color': {
-            applyBackground(sync.backgrounds.color)
+            applyBackground(effectiveBackgrounds.color)
+            break
+        }
+        case 'aurora': {
+            applyAuroraBackground(effectiveBackgrounds.aurora)
             break
         }
         default: {
-            backgroundCacheControl(sync.backgrounds, local).then(() => {
-                preloadNextDaylightPeriod(sync.backgrounds, local)
+            backgroundCacheControl(effectiveBackgrounds, local).then(() => {
+                preloadNextDaylightPeriod(effectiveBackgrounds, local)
             })
         }
     }
@@ -155,9 +160,15 @@ export async function backgroundUpdate(update: BackgroundUpdate): Promise<void> 
     if (isBackgroundType(update.type)) {
         data.backgrounds.type = update.type
         storage.sync.set({ backgrounds: data.backgrounds })
-        createProviderSelect(data.backgrounds)
         handleBackgroundOptions(data.backgrounds)
         backgroundsInit(data, local)
+        return
+    }
+
+    if (update.aurora !== undefined) {
+        data.backgrounds.aurora = getAuroraPreset(update.aurora).id
+        storage.sync.set({ backgrounds: data.backgrounds })
+        applyAuroraBackground(data.backgrounds.aurora)
         return
     }
 
@@ -266,73 +277,6 @@ export async function backgroundUpdate(update: BackgroundUpdate): Promise<void> 
             },
         }),
     )
-
-    // Images & Videos only
-
-    switch (data.backgrounds.type) {
-        case 'files':
-        case 'urls':
-        case 'color': {
-            return
-        }
-
-        default:
-    }
-
-    if (update.provider) {
-        data.backgrounds[data.backgrounds.type] = update.provider
-        storage.sync.set({ backgrounds: data.backgrounds })
-        handleBackgroundOptions(data.backgrounds)
-
-        const isNotEmpty = local.backgroundCollections[update.provider]?.length > 0
-        const isDefault = update.provider.includes('bonjourr')
-
-        if (isNotEmpty || isDefault) {
-            backgroundCacheControl(data.backgrounds, local)
-        }
-    }
-
-    if (update.query !== undefined) {
-        const collectionName = data.backgrounds[data.backgrounds.type]
-        const target = update.query.target as HTMLElement
-        const input = target.querySelector<HTMLInputElement>('input')
-        let query = input?.value ?? ''
-
-        // 0. extract unsplash collection from URL
-
-        const isCorrectCollection = collectionName === 'unsplash-images-collections'
-        const startsWithUrl = query.startsWith('https://unsplash.com/collections/')
-        if (isCorrectCollection && startsWithUrl) {
-            query = query.replace('https://unsplash.com/collections/', '').split('/')[0]
-        }
-
-        // 1. Save query
-
-        local.backgroundCollections[collectionName] = []
-        data.backgrounds.queries[collectionName] = query
-        storage.sync.set({ backgrounds: data.backgrounds })
-
-        // 2. Handle empty query
-
-        if (query === '') {
-            storage.local.set({ backgroundCollections: local.backgroundCollections })
-
-            formBackgroundUserColl.accept('')
-            formBackgroundUserSearch.accept('')
-            removeBackgrounds()
-
-            return
-        }
-
-        formBackgroundUserColl.load()
-        formBackgroundUserSearch.load()
-
-        handleBackgroundOptions(data.backgrounds)
-        await backgroundCacheControl(data.backgrounds, local)
-
-        formBackgroundUserColl.accept(collectionName)
-        formBackgroundUserSearch.accept(collectionName)
-    }
 }
 
 export async function filtersUpdate({ blur, bright, fadein, texture }: Partial<Backgrounds>): Promise<void> {
@@ -372,12 +316,13 @@ function previewFadein(ms: number): void {
 //	Cache & network
 
 async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, needNew?: boolean): Promise<void> {
-    if (backgrounds.type === 'color') {
+    if (backgrounds.type === 'color' || backgrounds.type === 'aurora') {
         return
     }
 
     // 1. Find correct list to use
 
+    const period = daylightPeriod(userDate().getTime())
     let list: BackgroundVideo[] | BackgroundImage[] = []
 
     switch (backgrounds.type) {
@@ -385,11 +330,11 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
             const useOnline = isOnlineEnhanceEnabled() && navigator.onLine
             const cachedList = getCollection(backgrounds, local).images()
             if (useOnline) {
-                const onlyPicsum = cachedList.length > 0 &&
-                    cachedList.every((img) => img.urls?.full?.startsWith('https://picsum.photos/'))
-                list = onlyPicsum ? cachedList : getCuratedPicsumList(true)
+                const onlyCurated = cachedList.length > 0 &&
+                    cachedList.every((img) => img.urls?.full?.startsWith('https://upload.wikimedia.org/'))
+                list = onlyCurated ? cachedList : getCuratedDaylightList(period, true)
             } else {
-                const builtinList = getBuiltinDaylightList(daylightPeriod())
+                const builtinList = getBuiltinDaylightList(period)
                 const onlyBuiltin = cachedList.length > 0 &&
                     cachedList.every((img) => img.urls?.full?.startsWith('src/assets/wallpapers/'))
                 list = onlyBuiltin ? cachedList : builtinList
@@ -406,16 +351,17 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
 
     // 2. Control change for specified list
 
-    const lastTime = new Date(local.backgroundLastChange ?? '01/01/1971').getTime()
+    const lastTime = local.backgroundLastChange ? new Date(local.backgroundLastChange).getTime() : 0
+    const isFreshEmptyCache = !local.backgroundLastChange
     const isPaused = backgrounds.frequency === 'pause'
     const isPreloading = localStorage.backgroundPreloading === 'true'
 
-    needNew ??= needsChange(backgrounds.frequency, lastTime)
+    needNew ??= isFreshEmptyCache ? false : needsChange(backgrounds.frequency, lastTime)
 
     if (backgrounds.type === 'images' && list.length === 0) {
         list = isOnlineEnhanceEnabled() && navigator.onLine
-            ? getCuratedPicsumList(true)
-            : getBuiltinDaylightList(daylightPeriod())
+            ? getCuratedDaylightList(period, true)
+            : getBuiltinDaylightList(period)
     }
 
     if (list.length === 0 && backgrounds.type !== 'images') {
@@ -470,6 +416,11 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
     }
 
     if (!needNew) {
+        if (isFreshEmptyCache && list.length > 0) {
+            const newlocal = setCollection(backgrounds, local).fromList(list)
+            newlocal.backgroundLastChange = userDate().toString()
+            storage.local.set(newlocal)
+        }
         applyBackground(list[0])
         publishUpcomingBackgrounds(list.slice(1, 4))
         return
@@ -480,14 +431,14 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
         if (useOnline) {
             const currentFull = (list[0] as BackgroundImage | undefined)?.urls?.full
             const nextFull = (list[1] as BackgroundImage | undefined)?.urls?.full
-            const fresh = getCuratedPicsumList(true).filter((img) =>
+            const fresh = getCuratedDaylightList(period, true).filter((img) =>
                 img.urls.full !== currentFull && img.urls.full !== nextFull
             )
             const head = list.length > 1 ? [list[1] as BackgroundImage] : []
             list = [...head, ...fresh]
         } else {
             // Built-in set is finite: rebuild the rotation instead of getting stuck on the last item
-            const full = getBuiltinDaylightList(daylightPeriod())
+            const full = getBuiltinDaylightList(period)
             const key = (img?: BackgroundImage | BackgroundVideo) => (img as BackgroundImage | undefined)?.urls?.full
             const currentIdx = full.findIndex((img) => key(img) === key(list[0]))
             const nextIdx = list.length > 1
@@ -527,8 +478,8 @@ async function backgroundCacheControl(backgrounds: Backgrounds, local: Local, ne
 
     if (list.length === 1 && backgrounds.type === 'images') {
         list = isOnlineEnhanceEnabled() && navigator.onLine
-            ? getCuratedPicsumList(true)
-            : getBuiltinDaylightList(daylightPeriod())
+            ? getCuratedDaylightList(period, true)
+            : getBuiltinDaylightList(period)
     } else if (list.length === 1 && navigator.onLine) {
         const json = await fetchNewBackgrounds(backgrounds)
 
@@ -550,7 +501,8 @@ function fetchNewBackgrounds(backgrounds: Backgrounds): Promise<Record<string, B
     switch (backgrounds.type) {
         case 'files':
         case 'urls':
-        case 'color': {
+        case 'color':
+        case 'aurora': {
             throw new Error('Can only fetch with "images" or "videos" type')
         }
 
@@ -565,7 +517,8 @@ function findCollectionName(backgrounds: Backgrounds, local: Local): string {
     switch (backgrounds.type) {
         case 'files':
         case 'urls':
-        case 'color': {
+        case 'color':
+        case 'aurora': {
             throw new Error('Only collection names with "images" or "videos" type')
         }
 
@@ -577,16 +530,15 @@ function findCollectionName(backgrounds: Backgrounds, local: Local): string {
     const isPausedOnVideo = type === 'videos' && frequency === 'pause' && pausedVideo
 
     if (isPausedOnImage) {
-        return getCollectionNameFromMedia(pausedImage, local)
+        const pausedColl = getCollectionNameFromMedia(pausedImage, local)
+        if (pausedColl) return pausedColl
     }
     if (isPausedOnVideo) {
         return getCollectionNameFromMedia(pausedVideo, local)
     }
 
-    const collectionName = backgrounds[type]
-    const isDaylight = collectionName.includes('daylight')
-
-    if (isDaylight) {
+    const collectionName = backgrounds[type] || 'bonjourr-images-daylight'
+    if (type === 'images') {
         const period = daylightPeriod(userDate().getTime())
         return `${collectionName}-${period}`
     }
@@ -612,7 +564,8 @@ function getCollection(backgrounds: Backgrounds, local: Local): CollectionGetRet
     switch (backgrounds.type) {
         case 'files':
         case 'urls':
-        case 'color': {
+        case 'color':
+        case 'aurora': {
             throw new Error('Can only fetch with "images" or "videos" type')
         }
 
@@ -647,7 +600,8 @@ function setCollection(backgrounds: Backgrounds, local: Local): CollectionSetRet
     switch (backgrounds.type) {
         case 'files':
         case 'urls':
-        case 'color': {
+        case 'color':
+        case 'aurora': {
             throw new Error('Cannot update with this type')
         }
 
@@ -706,8 +660,9 @@ export function applyBackground(media?: string | Background, res?: BackgroundSiz
     }
 
     const wrapper = document.getElementById('background-wrapper')
-    if (wrapper?.getAttribute('data-type') === 'color') {
-        wrapper.setAttribute('data-type', media.format === 'video' ? 'videos' : 'images')
+    const currentType = wrapper?.getAttribute('data-type')
+    if (currentType === 'color' || currentType === 'aurora') {
+        wrapper?.setAttribute('data-type', media.format === 'video' ? 'videos' : 'images')
     }
     item.dataset.res = resolution
     mediaWrapper.prepend(item)
@@ -747,8 +702,8 @@ function createImageItem(src: string, media: BackgroundImage, callback?: () => v
     })
 
     img.addEventListener('error', () => {
-        if (src.startsWith('https://picsum.photos/')) {
-            const fallback = getBuiltinDaylightList(daylightPeriod())[0]
+        if (isCuratedOnlineUrl(src)) {
+            const fallback = getBuiltinDaylightList(daylightPeriod(userDate().getTime()))[0]
             if (fallback?.urls?.full) {
                 div.style.backgroundImage = `url(${fallback.urls.full})`
                 applyThemeColor(fallback, img)
@@ -804,7 +759,7 @@ function preloadNextDaylightPeriod(backgrounds: Backgrounds, local: Local): void
         return
     }
 
-    const periods = ['night', 'noon', 'day', 'evening']
+    const periods = ['morning', 'noon', 'evening', 'night']
     const current = daylightPeriod(userDate().getTime())
     const next = periods[(periods.indexOf(current) + 1) % periods.length]
     const list = local.backgroundCollections?.[`${collectionName}-${next}`] ?? []
@@ -956,28 +911,27 @@ function applyTexture(texture: Backgrounds['texture'] = { type: 'none' }): void 
 export function initBackgroundOptions(sync: Sync, local: Local): void {
     initFilesSettingsOptions(local)
     initUrlsEditor(sync.backgrounds, local)
-    createProviderSelect(sync.backgrounds)
     handleBackgroundOptions(sync.backgrounds)
 }
 
 function handleBackgroundOptions(backgrounds: Backgrounds): void {
-    const type = backgrounds.type
-    const withVideos = type === 'videos' || type === 'files' || type === 'urls'
-    const withCredits = type === 'images' || type === 'videos'
+    const type = backgrounds.type === 'videos' ? 'images' : backgrounds.type
+    const isStatic = type === 'color' || type === 'aurora'
+    const withVideos = type === 'files' || type === 'urls'
+    const withCredits = type === 'images'
 
     document.getElementById('local_options')?.classList.toggle('shown', type === 'files')
     document.getElementById('solid_options')?.classList.toggle('shown', type === 'color')
-    document.getElementById('unsplash_options')?.classList.toggle('shown', type === 'images')
+    document.getElementById('aurora_options')?.classList.toggle('shown', type === 'aurora')
     document.getElementById('background-urls-option')?.classList.toggle('shown', type === 'urls')
-    document.getElementById('background-freq-option')?.classList.toggle('shown', type !== 'color')
-    document.getElementById('background-filters-options')?.classList.toggle('shown', type !== 'color')
-    document.getElementById('background-fadein-option')?.classList.toggle('shown', type !== 'color')
+    document.getElementById('background-freq-option')?.classList.toggle('shown', !isStatic)
+    document.getElementById('background-filters-options')?.classList.toggle('shown', !isStatic)
+    document.getElementById('background-fadein-option')?.classList.toggle('shown', !isStatic)
     document.getElementById('background-video-sound-options')?.classList.toggle('shown', withVideos)
     document.getElementById('background-credits-option')?.classList.toggle('shown', withCredits)
 
     handleTextureOptions(backgrounds)
-    handleProviderOptions(backgrounds)
-    handleBackgroundActions(backgrounds)
+    handleBackgroundActions({ ...backgrounds, type })
 }
 
 function handleTextureOptions(backgrounds: Backgrounds): void {
@@ -1013,76 +967,6 @@ function handleTextureOptions(backgrounds: Backgrounds): void {
             iSize.value = size === undefined ? ranges.size.value : size.toString()
             webkitRangeTrackColor(iSize)
         }
-    }
-}
-
-function handleProviderOptions(backgrounds: Backgrounds): void {
-    switch (backgrounds.type) {
-        case 'files':
-        case 'urls':
-        case 'color': {
-            document.getElementById('background-provider-option')?.classList.remove('shown')
-            return
-        }
-
-        default:
-    }
-
-    document.getElementById('background-provider-option')?.classList.add('shown')
-
-    const collectionName = backgrounds[backgrounds.type]
-    const hasCollections = collectionName.includes('coll')
-    const hasSearch = collectionName.includes('search')
-
-    const domusercoll = document.querySelector<HTMLInputElement>('#i_background-user-coll')
-    const domusersearch = document.querySelector<HTMLInputElement>('#i_background-user-search')
-    const domusercolloption = document.querySelector<HTMLElement>('#background-user-coll-option')
-    const domusersearchoption = document.querySelector<HTMLElement>('#background-user-search-option')
-    const optionsExist = domusercoll && domusersearch && domusercolloption && domusersearchoption
-
-    if (optionsExist) {
-        domusercolloption.classList.toggle('shown', hasCollections)
-        domusersearchoption.classList.toggle('shown', hasSearch)
-        domusercoll.value = backgrounds.queries[collectionName] ?? ''
-        domusersearch.value = backgrounds.queries[collectionName] ?? ''
-    }
-}
-
-function createProviderSelect(backgrounds: Backgrounds): void {
-    const backgroundProvider = document.querySelector<HTMLSelectElement>('#i_background-provider')
-    const providersType = backgrounds.type === 'images' ? 'IMAGES' : 'VIDEOS'
-    const providersList = PROVIDERS[providersType]
-
-    if (!backgroundProvider) {
-        throw new Error('Cannot find #i_background-provider')
-    }
-
-    for (const node of Object.values(backgroundProvider.children)) {
-        node.remove()
-    }
-
-    for (const provider of providersList) {
-        const optgroup = document.createElement('optgroup')
-        optgroup.label = provider.optgroup
-        backgroundProvider?.appendChild(optgroup)
-
-        for (const option of provider.options) {
-            const opt = document.createElement('option')
-            opt.textContent = option.name
-            opt.value = option.value
-            optgroup.appendChild(opt)
-        }
-    }
-
-    switch (backgrounds.type) {
-        case 'images':
-        case 'videos': {
-            const collectionName = backgrounds[backgrounds.type]
-            backgroundProvider.value = collectionName
-            break
-        }
-
-        default:
     }
 }
 
@@ -1226,12 +1110,13 @@ export async function syncBackgroundOnlineMode(enabled: boolean): Promise<void> 
     if (sync.backgrounds.type !== 'images') {
         return
     }
+    const period = daylightPeriod(userDate().getTime())
     const collectionName = findCollectionName(sync.backgrounds, local)
-    const nextList = enabled && navigator.onLine ? getCuratedPicsumList(true) : getBuiltinDaylightList(daylightPeriod())
+    const nextList = enabled && navigator.onLine ? getCuratedDaylightList(period, true) : getBuiltinDaylightList(period)
     local.backgroundCollections ??= {}
     local.backgroundCollections[collectionName] = nextList
     local.backgroundLastChange = userDate().toString()
-    if (!enabled && sync.backgrounds.pausedImage?.urls?.full?.startsWith('https://picsum.photos/')) {
+    if (!enabled && isCuratedOnlineUrl(sync.backgrounds.pausedImage?.urls?.full)) {
         sync.backgrounds.pausedImage = nextList[0]
         await storage.sync.set({ backgrounds: sync.backgrounds })
     }
@@ -1258,7 +1143,7 @@ export function toggleMuteStatus(muted = true): void {
 }
 
 function isBackgroundType(str = ''): str is Sync['backgrounds']['type'] {
-    return ['files', 'urls', 'images', 'videos', 'color'].includes(str)
+    return ['files', 'urls', 'images', 'color', 'aurora'].includes(str)
 }
 function isBackgroundTexture(str = ''): str is Sync['backgrounds']['texture']['type'] {
     return [

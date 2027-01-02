@@ -1,4 +1,5 @@
 import { addonText } from './addon-i18n.ts'
+import { AURORA_PRESETS } from '../features/backgrounds/aurora.ts'
 
 export type SettingsTabId = 'general' | 'look' | 'widgets' | 'data'
 
@@ -392,17 +393,36 @@ function syncLabels(): void {
     if (linkMgrBtnEl) {
         linkMgrBtnEl.textContent = addonText('打开链接管理器（推荐站 / 批量 / 编辑）→', 'Open Link Manager →')
     }
-    const showTitlesBtn = document.getElementById('b_showtitles')
-    if (showTitlesBtn) {
-        const label = addonText('显示/隐藏图标标题', 'Toggle link titles')
-        showTitlesBtn.title = label
-        showTitlesBtn.setAttribute('aria-label', label)
+    const optBgAurora = document.getElementById('opt_bg-aurora')
+    if (optBgAurora) {
+        optBgAurora.textContent = addonText('动态流光', 'Aurora gradient')
     }
-    const showBgBtn = document.getElementById('b_showbackgrounds')
-    if (showBgBtn) {
-        const label = addonText('显示/隐藏图标背景', 'Toggle link backgrounds')
-        showBgBtn.title = label
-        showBgBtn.setAttribute('aria-label', label)
+    const optBgFiles = document.getElementById('opt_bg-files')
+    if (optBgFiles) {
+        optBgFiles.textContent = addonText('本地图片 / 视频', 'Local images / videos')
+    }
+    const lblBgLocalFiles = document.getElementById('lbl_bg-local-files')
+    if (lblBgLocalFiles) {
+        lblBgLocalFiles.textContent = addonText(
+            '我的文件（支持图片或 MP4/WebM 视频）',
+            'My files (images or MP4/WebM videos)',
+        )
+    }
+    const lblAuroraPreset = document.getElementById('lbl_aurora-preset')
+    if (lblAuroraPreset) {
+        lblAuroraPreset.textContent = addonText('流光预设', 'Aurora preset')
+    }
+    for (const preset of AURORA_PRESETS) {
+        const opt = document.getElementById(`opt_aurora-${preset.id}`)
+        if (opt) opt.textContent = addonText(preset.zh, preset.en)
+    }
+    const lblShowTitles = document.getElementById('lbl_showtitles')
+    if (lblShowTitles) {
+        lblShowTitles.textContent = addonText('显示标题', 'Show titles')
+    }
+    const optQuoteClassic = document.getElementById('opt_qtype-classic')
+    if (optQuoteClassic) {
+        optQuoteClassic.textContent = addonText('内置精选', 'Built-in')
     }
     const bgCreditsLabel = document.getElementById('lbl_background-credits')
     if (bgCreditsLabel) {
@@ -426,8 +446,8 @@ function syncLabels(): void {
     const onlineWallpapersLabel = document.getElementById('lbl_online-enhance-wallpapers')
     if (onlineWallpapersLabel) {
         onlineWallpapersLabel.textContent = addonText(
-            '• 在线壁纸：从 Picsum（Unsplash 摄影精选）加载风景壁纸并显示作者署名。',
-            '• Online wallpapers: curated landscape photos from Picsum (Unsplash) with photographer credits.',
+            '• 在线壁纸：按早中晚夜四时段加载精选高清极简风景摄影（Wikimedia Commons 精选图库）并显示作者署名。',
+            '• Online wallpapers: curated minimalist landscape photography (Wikimedia Commons Featured Pictures) matched to time of day, with photographer credits.',
         )
     }
     const onlineIconsLabel = document.getElementById('lbl_online-enhance-icons')

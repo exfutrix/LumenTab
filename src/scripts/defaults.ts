@@ -141,7 +141,7 @@ export const SYNC_DEFAULT: Sync = {
     },
     linkstyle: 'medium',
     linktitles: true,
-    linkbackgrounds: true,
+    linkbackgrounds: false,
     linknewtab: false,
     linksrow: 6,
     linkiconradius: 1.1,
@@ -154,6 +154,7 @@ export const SYNC_DEFAULT: Sync = {
     },
     backgrounds: {
         type: 'images',
+        aurora: 'borealis',
         fadein: 600,
         blur: 15,
         bright: 0.8,
@@ -194,7 +195,7 @@ export const SYNC_DEFAULT: Sync = {
         moreinfo: 'none',
         forecast: 'auto',
         temperature: 'actual',
-        geolocation: 'approximate',
+        geolocation: 'off',
     },
     greetingscustom: {
         morning: '',
@@ -221,7 +222,7 @@ export const SYNC_DEFAULT: Sync = {
     quotes: {
         on: false,
         author: false,
-        type: DEFAULT_LANG === 'zh-CN' ? 'hitokoto' : 'classic',
+        type: 'classic',
         frequency: 'day',
         last: undefined,
     },

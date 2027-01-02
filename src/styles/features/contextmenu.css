@@ -152,7 +152,7 @@ dialog#contextmenu label.on {
     display: none;
 }
 
-#background-actions.on:not([data-type='color']) {
+#background-actions.on:not([data-type='color']):not([data-type='aurora']) {
     display: block;
 }
 

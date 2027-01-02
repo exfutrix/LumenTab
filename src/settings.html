@@ -190,82 +190,26 @@
         <label for="i_type" class="trn">Background type</label>
         <select id="i_type">
             <option value="images" class="trn">Images</option>
-            <option value="videos" class="trn">Videos</option>
-            <option value="files" class="trn">Local files</option>
+            <option value="aurora" id="opt_bg-aurora">Aurora gradient</option>
+            <option value="files" id="opt_bg-files">Local images / videos</option>
             <option value="urls" class="trn">URLs</option>
             <option value="color" class="trn">Solid color</option>
         </select>
     </div>
 
-    <div id="background-provider-option" class="dropdown">
+    <div id="aurora_options" class="dropdown">
         <hr />
 
         <div class="wrapper">
-            <label for="i_background-provider" class="trn">Provider</label>
-            <select id="i_background-provider"></select>
-        </div>
-
-        <div id="background-user-coll-option" class="dropdown">
-            <hr />
-
-            <div class="wrapper">
-                <span>
-                    <label for="i_background-user-coll" class="trn">Custom collection</label>
-                    <button
-                        class="tooltip ttcoll"
-                        title="Tips on Unsplash collections"
-                    >
-                        ?
-                    </button>
-                </span>
-
-                <form id="f_background-user-coll" class="network-form">
-                    <div>
-                        <input
-                            type="text"
-                            name="background-user-coll"
-                            id="i_background-user-coll"
-                            placeholder="XSCVKUH"
-                            aria-label="Background collections"
-                            maxlength="256"
-                        />
-                        <button type="submit">
-                            <span></span>
-                        </button>
-                    </div>
-                    <small class="network-form-warning"></small>
-                </form>
-            </div>
-
-            <p class="tooltiptext dropdown ttcoll">
-                <span class="trn">Type the collection ID from its URL, add more by separating them with a comma.</span>
-            </p>
-        </div>
-
-        <div id="background-user-search-option" class="dropdown">
-            <hr />
-
-            <div class="wrapper">
-                <label for="i_background-user-search" class="trn">Custom search</label>
-
-                <form id="f_background-user-search" class="network-form">
-                    <div>
-                        <input
-                            type="text"
-                            name="background-user-search"
-                            id="i_background-user-search"
-                            placeholder="nature, winter"
-                            aria-label="Background search"
-                            maxlength="256"
-                            autocomplete="off"
-                        />
-                        <button type="submit">
-                            <span></span>
-                        </button>
-                    </div>
-                    <small class="network-form-warning"></small>
-                </form>
-            </div>
+            <label id="lbl_aurora-preset" for="i_aurora">Aurora preset</label>
+            <select id="i_aurora">
+                <option value="borealis" id="opt_aurora-borealis">Aurora Borealis</option>
+                <option value="midnight" id="opt_aurora-midnight">Midnight Indigo</option>
+                <option value="dusk" id="opt_aurora-dusk">Dusk Silk</option>
+                <option value="jade" id="opt_aurora-jade">Jade Canopy</option>
+                <option value="ocean" id="opt_aurora-ocean">Deep Ocean</option>
+                <option value="dawn" id="opt_aurora-dawn">Dawn Mist</option>
+            </select>
         </div>
     </div>
 
@@ -302,7 +246,7 @@
         <hr />
 
         <div class="wrapper">
-            <span class="trn">My files (images or videos)</span>
+            <span id="lbl_bg-local-files">My files (images or MP4/WebM videos)</span>
 
             <label id="lbl_background-upload" title="Upload new background">
                 <span class="param-btn">
@@ -700,34 +644,23 @@
 
         <hr />
 
+        <div class="wrapper">
+            <label id="lbl_showtitles" for="i_linktitles">Show titles</label>
+            <input id="i_linktitles" class="switch" type="checkbox" />
+        </div>
+
+        <hr />
+
         <div class="linkstyle wrapper">
             <label for="i_linkstyle" class="trn">Style</label>
 
-            <div class="split-inputs">
-                <button
-                    id="b_showtitles"
-                    class="input-btn on"
-                    title="Toggle link titles"
-                >
-                    <span>T</span>
-                </button>
-
-                <button
-                    id="b_showbackgrounds"
-                    class="input-btn on"
-                    title="Toggle link backgrounds"
-                >
-                    <span></span>
-                </button>
-
-                <select id="i_linkstyle">
-                    <option value="large" class="trn">Large</option>
-                    <option value="medium" class="trn">Medium</option>
-                    <option value="small" class="trn">Small</option>
-                    <option value="inline" class="trn">Inline</option>
-                    <option value="text" class="trn">Text</option>
-                </select>
-            </div>
+            <select id="i_linkstyle">
+                <option value="large" class="trn">Large</option>
+                <option value="medium" class="trn">Medium</option>
+                <option value="small" class="trn">Small</option>
+                <option value="inline" class="trn">Inline</option>
+                <option value="text" class="trn">Text</option>
+            </select>
         </div>
     </div>
 </div>
@@ -1088,7 +1021,6 @@
                 <div>
                     <select id="i_geol">
                         <option value="off" class="trn">Manual</option>
-                        <option value="approximate" class="trn">Approximate</option>
                         <option value="precise" class="trn">Precise</option>
                     </select>
                     <button type="submit">
@@ -1483,12 +1415,7 @@
             <form id="f_qttype" class="network-form">
                 <div>
                     <select id="i_qttype">
-                        <option value="classic" class="trn">Classic</option>
-                        <option value="inspirobot">Inspirobot</option>
-                        <option value="kaamelott">Kaamelott</option>
-                        <option value="stoic">Stoic</option>
-                        <option value="hitokoto">Hitokoto</option>
-                        <option value="office">The Office</option>
+                        <option value="classic" id="opt_qtype-classic">Built-in</option>
                         <option value="user" class="trn">Custom</option>
                         <option value="url">URL</option>
                     </select>
@@ -1876,7 +1803,6 @@
             <select id="i_synctype">
                 <option class="trn not-online" value="browser" selected>Browser</option>
                 <option value="gist">Github Gist</option>
-                <option class="trn" value="url">Distant URL</option>
                 <option class="trn" value="off">Disabled</option>
             </select>
         </div>
@@ -1955,46 +1881,6 @@
                 <span class="trn">Server status</span>
                 <div id="gist-sync-status-wrapper">
                     <span id="gist-sync-status-base"></span>
-                </div>
-            </div>
-        </div>
-
-        <div id="url-sync" class="dropdown">
-            <hr />
-
-            <div class="wrapper">
-                <span class="trn">URL</span>
-
-                <form id="f_urlsync" class="network-form">
-                    <div>
-                        <input
-                            type="text"
-                            name="i_urlsync"
-                            id="i_urlsync"
-                            maxlength="256"
-                            aria-label="Synchronization using a distant URL"
-                            autocomplete="urlsync"
-                        />
-                        <button type="submit" id="b_urlsync">
-                            <span></span>
-                        </button>
-                    </div>
-                    <small class="network-form-warning"></small>
-                </form>
-            </div>
-
-            <hr />
-
-            <div class="wrapper">
-                <span class="trn">Distant URL</span>
-
-                <div id="url-sync-actions">
-                    <button id="b_urldown" class="param-btn" disabled>
-                        <svg width="16" height="16" aria-hidden="true">
-                            <use href="src/assets/labels/sprites.svg#icon-download"></use>
-                        </svg>
-                        <span class="trn">Get</span>
-                    </button>
                 </div>
             </div>
         </div>

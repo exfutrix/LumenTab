@@ -88,6 +88,15 @@ export function filterData(from: 'update' | 'import', current: Sync, target?: Pa
         newcurrent.searchbar.on = false
     }
 
+    // Retire frosted square icon rim and dead upstream UI modes on migrated/imported configs
+    newcurrent.linkbackgrounds = false
+    if (newcurrent.backgrounds?.type === 'videos') {
+        newcurrent.backgrounds.type = 'images'
+    }
+    if (newcurrent.weather?.geolocation === 'approximate') {
+        newcurrent.weather.geolocation = 'off'
+    }
+
     newcurrent.about = {
         browser: PLATFORM,
         version: CURRENT_VERSION,

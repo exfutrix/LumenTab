@@ -84,7 +84,8 @@ export interface Hide {
 }
 
 export interface Backgrounds {
-    type: 'files' | 'urls' | 'images' | 'videos' | 'color'
+    type: 'files' | 'urls' | 'images' | 'videos' | 'color' | 'aurora'
+    aurora?: string
     frequency: Frequency
     fadein: number
     bright: number

@@ -20,6 +20,7 @@ const locationForm = networkForm('f_location')
 const unitForm = networkForm('f_units')
 const geolForm = networkForm('f_geol')
 const suggestionsDebounce = debounce(fillLocationSuggestions, 600)
+let suggestionSeq = 0
 
 export async function weatherUpdate(update: WeatherUpdate): Promise<void> {
     const { weather, hide } = await storage.sync.get(['weather', 'hide'])
@@ -104,8 +105,11 @@ export async function weatherUpdate(update: WeatherUpdate): Promise<void> {
 }
 
 async function updateManualLocation(weather: Weather, lastWeather?: LastWeather): Promise<void> {
+    suggestionsDebounce.cancel()
+    suggestionSeq++
+
     const iCity = document.getElementById('i_city') as HTMLInputElement
-    let city = iCity.value
+    let city = iCity.value.trim()
 
     removeLocationSuggestions()
 
@@ -116,7 +120,7 @@ async function updateManualLocation(weather: Weather, lastWeather?: LastWeather)
         return
     }
 
-    if (city === weather.city) {
+    if (city === (weather.city ?? '').trim()) {
         return
     }
 
@@ -233,9 +237,10 @@ export function handleGeolOption(data: Weather): void {
     const iGeol = document.querySelector<HTMLInputElement>('#i_geol')
 
     if (iCity && iGeol) {
-        iGeol.value = data?.geolocation ?? false
+        const geol = data?.geolocation === 'precise' ? 'precise' : 'off'
+        iGeol.value = geol
         iCity.setAttribute('placeholder', data.city ?? 'Paris')
-        document.getElementById('location_options')?.classList.toggle('shown', data.geolocation === 'off')
+        document.getElementById('location_options')?.classList.toggle('shown', geol === 'off')
     }
 }
 
@@ -276,8 +281,12 @@ async function fillLocationSuggestions(): Promise<void> {
         return
     }
 
+    const seq = ++suggestionSeq
     try {
         const results = await geocodeCityOpenMeteo(city, getLang())
+        if (seq !== suggestionSeq) {
+            return
+        }
         removeLocationSuggestions()
 
         for (const { detail } of results) {
@@ -314,6 +323,6 @@ function isTemperature(str = ''): str is Weather['temperature'] {
 }
 
 function isGeolocation(str = ''): str is Weather['geolocation'] {
-    const geol: Weather['geolocation'][] = ['precise', 'approximate', 'off']
+    const geol: Weather['geolocation'][] = ['precise', 'off']
     return geol.includes(str as Weather['geolocation'])
 }

@@ -73,6 +73,18 @@ export function mapWmoCodeToWeather(
     return { icon: 'brokenclouds', description: isZh ? '多云' : 'Cloudy' }
 }
 
+const GEO_QUERY_CACHE_MAX = 30
+const GEO_MATCH_CACHE_MAX = 100
+const recentGeoByQuery = new Map<string, OpenMeteoGeoResult[]>()
+const recentGeoByMatch = new Map<string, OpenMeteoGeoResult>()
+const inflightGeoByQuery = new Map<string, Promise<OpenMeteoGeoResult[]>>()
+
+export function clearGeocodeCache(): void {
+    recentGeoByQuery.clear()
+    recentGeoByMatch.clear()
+    inflightGeoByQuery.clear()
+}
+
 export async function geocodeCityOpenMeteo(
     city: string,
     lang: string,
@@ -83,35 +95,89 @@ export async function geocodeCityOpenMeteo(
     }
 
     const apiLang = lang.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+    const key = `${apiLang}:${trimmed.toLowerCase()}`
+    const cachedQuery = recentGeoByQuery.get(key)
+    if (cachedQuery && cachedQuery.length > 0) {
+        return cachedQuery.map((item) => ({ ...item }))
+    }
+    const cachedMatch = recentGeoByMatch.get(key)
+    if (cachedMatch) {
+        return [{ ...cachedMatch }]
+    }
+    const inflight = inflightGeoByQuery.get(key)
+    if (inflight) {
+        const shared = await inflight
+        return shared.map((item) => ({ ...item }))
+    }
+
     const url = new URL('https://geocoding-api.open-meteo.com/v1/search')
     url.searchParams.set('name', trimmed)
     url.searchParams.set('count', '5')
     url.searchParams.set('language', apiLang)
     url.searchParams.set('format', 'json')
 
-    const resp = await fetch(url)
-    if (!resp.ok) {
-        return []
-    }
+    const reqPromise = (async (): Promise<OpenMeteoGeoResult[]> => {
+        const resp = await fetch(url)
+        if (!resp.ok) {
+            return []
+        }
 
-    const json = await resp.json() as { results?: OpenMeteoGeocodingItem[] }
-    const items = Array.isArray(json?.results) ? json.results : []
+        const json = await resp.json() as { results?: OpenMeteoGeocodingItem[] }
+        const items = Array.isArray(json?.results) ? json.results : []
 
-    return items
-        .filter((item) => typeof item.latitude === 'number' && typeof item.longitude === 'number' && item.name)
-        .map((item) => {
-            const name = item.name ?? trimmed
-            const parts = [name]
-            if (item.admin1 && item.admin1 !== name) parts.push(item.admin1)
-            if (item.country) parts.push(item.country)
-            return {
-                name,
-                detail: parts.join(', '),
-                country: item.country_code ?? item.country ?? '',
-                lat: item.latitude as number,
-                lon: item.longitude as number,
+        const mapped = items
+            .filter((item) => typeof item.latitude === 'number' && typeof item.longitude === 'number' && item.name)
+            .map((item) => {
+                const name = item.name ?? trimmed
+                const parts = [name]
+                if (item.admin1 && item.admin1 !== name) parts.push(item.admin1)
+                if (item.country) parts.push(item.country)
+                return {
+                    name,
+                    detail: parts.join(', '),
+                    country: item.country_code ?? item.country ?? '',
+                    lat: item.latitude as number,
+                    lon: item.longitude as number,
+                }
+            })
+
+        if (mapped.length > 0) {
+            if (recentGeoByQuery.size >= GEO_QUERY_CACHE_MAX) {
+                const oldest = recentGeoByQuery.keys().next().value
+                if (oldest !== undefined) recentGeoByQuery.delete(oldest)
             }
-        })
+            recentGeoByQuery.set(key, mapped)
+
+            for (const item of mapped) {
+                const detailKey = `${apiLang}:${item.detail.toLowerCase()}`
+                const nameKey = `${apiLang}:${item.name.toLowerCase()}`
+                if (!recentGeoByMatch.has(detailKey)) {
+                    if (recentGeoByMatch.size >= GEO_MATCH_CACHE_MAX) {
+                        const oldest = recentGeoByMatch.keys().next().value
+                        if (oldest !== undefined) recentGeoByMatch.delete(oldest)
+                    }
+                    recentGeoByMatch.set(detailKey, item)
+                }
+                if (!recentGeoByMatch.has(nameKey)) {
+                    if (recentGeoByMatch.size >= GEO_MATCH_CACHE_MAX) {
+                        const oldest = recentGeoByMatch.keys().next().value
+                        if (oldest !== undefined) recentGeoByMatch.delete(oldest)
+                    }
+                    recentGeoByMatch.set(nameKey, item)
+                }
+            }
+        }
+
+        return mapped
+    })()
+
+    inflightGeoByQuery.set(key, reqPromise)
+    try {
+        const result = await reqPromise
+        return result.map((item) => ({ ...item }))
+    } finally {
+        inflightGeoByQuery.delete(key)
+    }
 }
 
 export async function fetchOpenMeteoForecast(

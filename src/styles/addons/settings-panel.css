@@ -311,35 +311,6 @@ html[data-theme='light'] .addon-set-link-mgr-btn:hover {
     background: color-mix(in oklch, rgb(255 255 255 / 0.96) 78%, var(--set-accent));
 }
 
-/* Style row toggle buttons next to style selector */
-#settings #b_showtitles,
-#settings #b_showbackgrounds {
-    height: 32px;
-    min-width: 32px;
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border: 1px solid var(--set-border);
-    border-radius: 10px;
-    background-color: var(--set-surface);
-    opacity: 0.72;
-    transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
-}
-
-#settings #b_showtitles:hover,
-#settings #b_showbackgrounds:hover {
-    opacity: 1;
-    background-color: var(--set-surface-hover);
-}
-
-#settings #b_showtitles.on,
-#settings #b_showbackgrounds.on {
-    opacity: 1;
-    border-color: color-mix(in oklch, var(--set-border) 42%, var(--set-accent));
-    background-color: color-mix(in oklch, var(--set-surface) 76%, var(--set-accent));
-}
-
 /* Refined controls: selects with chevrons, inputs, switches, color swatch */
 #settings select,
 #settings input[type='text'],

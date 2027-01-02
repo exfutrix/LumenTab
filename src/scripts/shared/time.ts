@@ -6,8 +6,8 @@ interface Suntime {
     dusk: number
 }
 
-let sunrise = 420
-let sunset = 1320
+let sunrise = 390
+let sunset = 1110
 let dusk = 60
 
 let userSetDate: Date
@@ -62,28 +62,23 @@ export function setUserDate(timezone: string): void {
     userSetDate = userDate(timezone)
 }
 
-export function daylightPeriod(time?: number): 'night' | 'noon' | 'evening' | 'day' {
-    // noon & evening are + /- 60 min around sunrise/set
-
+export function daylightPeriod(time?: number): 'morning' | 'noon' | 'evening' | 'night' {
     const mins = minutator(time ? new Date(time) : new Date())
+    const morningStart = Math.max(0, sunrise - 60)
+    const morningEnd = Math.min(sunrise + 210, Math.floor((sunrise + sunset) / 2))
+    const eveningStart = Math.max(sunset - 90, morningEnd)
+    const eveningEnd = Math.min(1440, sunset + 90)
 
-    if (mins >= 0 && mins <= sunrise - 60) {
+    if (mins < morningStart || mins >= eveningEnd) {
         return 'night'
     }
-    if (mins <= sunrise + 60) {
+    if (mins < morningEnd) {
+        return 'morning'
+    }
+    if (mins < eveningStart) {
         return 'noon'
     }
-    if (mins <= sunset - 60) {
-        return 'day'
-    }
-    if (mins <= sunset + 60) {
-        return 'evening'
-    }
-    if (mins >= sunset + 60) {
-        return 'night'
-    }
-
-    return 'day'
+    return 'evening'
 }
 
 export function suntime(rise?: number, set?: number): Suntime {

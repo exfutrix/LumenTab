@@ -1,7 +1,7 @@
 import { addGroup, changeGroupTitle, deleteGroup, initGroups, moveGroups, toggleGroups } from './groups.ts'
 import { initBookmarkSync, syncBookmarks } from './bookmarks.ts'
 import { openContextMenu } from '../contextmenu.ts'
-import { clearDdgHostFailure, createMonogramSvgDataUri, loadFaviconWithFallback } from './favicon.ts'
+import { clearFaviconHostFailure, createMonogramSvgDataUri, loadFaviconWithFallback } from './favicon.ts'
 import { storeIconFile } from './fileicons.ts'
 import { folderClick } from './folders.ts'
 import { startDrag } from './drag.ts'
@@ -127,7 +127,7 @@ export async function quickLinks(init?: LinksInit, event?: LinksUpdate): Promise
     // set class before appendBlock, cannot be moved
     domlinkblocks.classList.add(sync.linkstyle ?? 'large')
     domlinkblocks.classList.toggle('titles', sync.linktitles)
-    domlinkblocks.classList.toggle('backgrounds', sync.linkbackgrounds)
+    domlinkblocks.classList.toggle('backgrounds', false)
     domlinkblocks.classList.toggle('hidden', !sync.quicklinks)
 
     document.addEventListener('keydown', (event) => {
@@ -1026,7 +1026,7 @@ function refreshIcons(ids: string[], data: Sync): Sync {
 
         if (link?._id) {
             if (!link.icon || link.icon.type === 'auto') {
-                clearDdgHostFailure(link.url)
+                clearFaviconHostFailure(link.url)
                 link.icon = { type: 'auto', value: undefined }
             } else if (link.icon.type === 'url' && link.icon.value) {
                 try {
@@ -1077,15 +1077,15 @@ async function setLinkStyle(styles: { style?: string; titles?: boolean; backgrou
     }
 
     if (typeof titles === 'boolean') {
-        document.getElementById('b_showtitles')?.classList?.toggle('on', titles)
+        const titlesEl = document.getElementById('i_linktitles') as HTMLInputElement | null
+        if (titlesEl) titlesEl.checked = titles
         domlinkblocks.classList.toggle('titles', titles)
         const activeStyle = [...domlinkblocks.classList].filter(isLinkStyle)[0] ?? 'large'
         initRows(currentRow, activeStyle)
     }
 
     if (typeof backgrounds === 'boolean') {
-        document.getElementById('b_showbackgrounds')?.classList?.toggle('on', backgrounds)
-        domlinkblocks.classList.toggle('backgrounds', backgrounds)
+        domlinkblocks.classList.toggle('backgrounds', false)
     }
 
     const data = await storage.sync.get()
@@ -1111,8 +1111,8 @@ async function setLinkStyle(styles: { style?: string; titles?: boolean; backgrou
     }
 
     if (typeof backgrounds === 'boolean') {
-        data.linkbackgrounds = backgrounds
-        storage.sync.set({ linkbackgrounds: backgrounds })
+        data.linkbackgrounds = false
+        storage.sync.set({ linkbackgrounds: false })
     }
 }
 

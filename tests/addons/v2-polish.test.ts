@@ -90,7 +90,6 @@ import {
     shouldFocusCleanPage,
 } from '../../src/scripts/addons/widgets-overlay.ts'
 import { setTranslationCache, tradThis, traduction } from '../../src/scripts/utils/translations.ts'
-import { PROVIDERS } from '../../src/scripts/features/backgrounds/providers.ts'
 import { addonText } from '../../src/scripts/addons/addon-i18n.ts'
 import { changeGroupTitle } from '../../src/scripts/features/links/groups.ts'
 import { computeLinksWidthEm, repairLinkGroupParents } from '../../src/scripts/features/links/index.ts'
@@ -587,16 +586,9 @@ Deno.test('Branding cleanup: translations rebrand Bonjourr and HTML templates dr
         )
     }
 
-    for (const group of [...PROVIDERS.IMAGES, ...PROVIDERS.VIDEOS]) {
-        assertEquals(
-            group.optgroup.includes('Bonjourr'),
-            false,
-            `optgroup should not mention Bonjourr: ${group.optgroup}`,
-        )
-        for (const opt of group.options) {
-            assertEquals(opt.name.includes('Bonjourr'), false, `provider name should not mention Bonjourr: ${opt.name}`)
-        }
-    }
+    const settingsHtml = await Deno.readTextFile(new URL('../../src/settings.html', import.meta.url))
+    assertEquals(settingsHtml.includes('Bonjourr'), false, 'settings.html should not mention Bonjourr')
+    assertEquals(settingsHtml.includes('i_background-provider'), false, 'dead provider dropdown should be removed')
 
     const localesDir = new URL('../../_locales/', import.meta.url)
     for await (const entry of Deno.readDir(localesDir)) {
@@ -1689,7 +1681,8 @@ Deno.test('Wave 3: bonjourr.fr runtime decoupled — local wallpapers, Open-Mete
         '../../src/scripts/features/links/bookmarks.ts',
         '../../src/scripts/features/quotes.ts',
         '../../src/scripts/features/searchbar.ts',
-        '../../src/scripts/features/synchronization/url.ts',
+        '../../src/scripts/features/backgrounds/aurora.ts',
+        '../../src/scripts/features/backgrounds/curated.ts',
         '../../src/scripts/features/contextmenu.ts',
         '../../src/scripts/services/help-mode.js',
         '../../src/scripts/services/service-worker.js',

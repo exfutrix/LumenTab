@@ -34,6 +34,7 @@
 #background-media .video-looper,
 #background-media .background-image,
 #background-color,
+#background-aurora,
 #background-texture {
     position: fixed;
     top: 0;
@@ -47,13 +48,78 @@
 }
 
 #background-wrapper #background-media,
-#background-wrapper[data-type='color'] #background-color {
+#background-wrapper[data-type='color'] #background-color,
+#background-wrapper[data-type='aurora'] #background-aurora {
     display: block;
 }
 
 #background-wrapper #background-color,
-#background-wrapper[data-type='color'] #background-media {
+#background-wrapper #background-aurora,
+#background-wrapper[data-type='color'] #background-media,
+#background-wrapper[data-type='aurora'] #background-media {
     display: none;
+}
+
+#background-aurora {
+    overflow: hidden;
+    background-color: var(--aurora-base, #071321);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+}
+
+#background-aurora::before,
+#background-aurora::after {
+    content: '';
+    position: absolute;
+    inset: -25%;
+    pointer-events: none;
+    will-change: transform;
+}
+
+#background-aurora::before {
+    background:
+        radial-gradient(ellipse 60% 48% at 24% 28%, var(--aurora-c1, #0fa98c) 0%, transparent 72%),
+        radial-gradient(ellipse 52% 44% at 78% 24%, var(--aurora-c2, #1e6fa8) 0%, transparent 74%);
+    opacity: 0.56;
+    animation: aurora-drift-a 26s ease-in-out infinite alternate;
+}
+
+#background-aurora::after {
+    background:
+        radial-gradient(ellipse 58% 50% at 62% 76%, var(--aurora-c3, #4a3a8c) 0%, transparent 74%),
+        radial-gradient(ellipse 46% 40% at 18% 72%, var(--aurora-c2, #1e6fa8) 0%, transparent 72%);
+    opacity: 0.52;
+    animation: aurora-drift-b 34s ease-in-out infinite alternate;
+}
+
+@keyframes aurora-drift-a {
+    0% {
+        transform: translate3d(-4%, -3%, 0) scale(1) rotate(0deg);
+    }
+    100% {
+        transform: translate3d(6%, 5%, 0) scale(1.12) rotate(8deg);
+    }
+}
+
+@keyframes aurora-drift-b {
+    0% {
+        transform: translate3d(5%, 4%, 0) scale(1.06) rotate(0deg);
+    }
+    100% {
+        transform: translate3d(-6%, -4%, 0) scale(1) rotate(-10deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #background-aurora::before,
+    #background-aurora::after {
+        animation: none !important;
+    }
+}
+
+body.potato #background-aurora::before,
+body.potato #background-aurora::after {
+    animation: none !important;
 }
 
 #background-media .video-looper,

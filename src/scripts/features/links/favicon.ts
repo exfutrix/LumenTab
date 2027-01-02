@@ -73,22 +73,23 @@ export function getAppleTouchFallback(faviconUrl: string): string {
 }
 
 const DDG_CACHE_KEY = 'lumentab-favicon-ddg-cache-v1'
-const DDG_CACHE_MAX = 300
-const DDG_FAIL_TTL_MS = 24 * 60 * 60 * 1000
+const FAIL_CACHE_KEY = 'lumentab-favicon-fail-cache-v1'
+const CACHE_MAX_ENTRIES = 300
+const FAIL_TTL_MS = 24 * 60 * 60 * 1000
 
-type DdgCacheMap = Record<string, number>
+type TimestampCacheMap = Record<string, number>
 
-function readDdgFailCache(): DdgCacheMap {
+function readBoundedCache(storageKey: string): TimestampCacheMap {
     try {
-        const raw = localStorage.getItem(DDG_CACHE_KEY)
+        const raw = localStorage.getItem(storageKey)
         if (!raw) return {}
         const parsed = JSON.parse(raw)
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
         const now = Date.now()
-        const clean: DdgCacheMap = {}
-        for (const [host, ts] of Object.entries(parsed)) {
-            if (typeof ts === 'number' && Number.isFinite(ts) && now - ts < DDG_FAIL_TTL_MS) {
-                clean[host] = ts
+        const clean: TimestampCacheMap = {}
+        for (const [key, ts] of Object.entries(parsed)) {
+            if (typeof ts === 'number' && Number.isFinite(ts) && now - ts < FAIL_TTL_MS) {
+                clean[key] = ts
             }
         }
         return clean
@@ -97,16 +98,16 @@ function readDdgFailCache(): DdgCacheMap {
     }
 }
 
-function writeDdgFailCache(cache: DdgCacheMap): void {
+function writeBoundedCache(storageKey: string, cache: TimestampCacheMap): void {
     try {
         const entries = Object.entries(cache)
             .sort((a, b) => b[1] - a[1])
-            .slice(0, DDG_CACHE_MAX)
-        const trimmed: DdgCacheMap = {}
-        for (const [host, ts] of entries) {
-            trimmed[host] = ts
+            .slice(0, CACHE_MAX_ENTRIES)
+        const trimmed: TimestampCacheMap = {}
+        for (const [key, ts] of entries) {
+            trimmed[key] = ts
         }
-        localStorage.setItem(DDG_CACHE_KEY, JSON.stringify(trimmed))
+        localStorage.setItem(storageKey, JSON.stringify(trimmed))
     } catch {
         // Ignore private-mode storage errors
     }
@@ -120,28 +121,76 @@ function extractHost(rawUrl: string): string {
     }
 }
 
+function buildFailCacheKey(rawUrl: string, onlineEnhance: boolean): string {
+    const host = extractHost(rawUrl)
+    return host ? `${host}|${onlineEnhance ? '1' : '0'}` : ''
+}
+
 export function isDdgHostNegativelyCached(rawUrl: string): boolean {
     const host = extractHost(rawUrl)
     if (!host) return false
-    const cache = readDdgFailCache()
-    return host in cache
+    return host in readBoundedCache(DDG_CACHE_KEY)
 }
 
 export function markDdgHostFailed(rawUrl: string): void {
     const host = extractHost(rawUrl)
     if (!host) return
-    const cache = readDdgFailCache()
+    const cache = readBoundedCache(DDG_CACHE_KEY)
     cache[host] = Date.now()
-    writeDdgFailCache(cache)
+    writeBoundedCache(DDG_CACHE_KEY, cache)
 }
 
 export function clearDdgHostFailure(rawUrl: string): void {
     const host = extractHost(rawUrl)
     if (!host) return
-    const cache = readDdgFailCache()
+    const cache = readBoundedCache(DDG_CACHE_KEY)
     if (host in cache) {
         delete cache[host]
-        writeDdgFailCache(cache)
+        writeBoundedCache(DDG_CACHE_KEY, cache)
+    }
+}
+
+export function isFaviconHostFailed(rawUrl: string, onlineEnhance: boolean): boolean {
+    const key = buildFailCacheKey(rawUrl, onlineEnhance)
+    if (!key) return false
+    return key in readBoundedCache(FAIL_CACHE_KEY)
+}
+
+export function markFaviconHostFailed(rawUrl: string, onlineEnhance: boolean): void {
+    const key = buildFailCacheKey(rawUrl, onlineEnhance)
+    if (!key) return
+    const cache = readBoundedCache(FAIL_CACHE_KEY)
+    cache[key] = Date.now()
+    writeBoundedCache(FAIL_CACHE_KEY, cache)
+}
+
+export function clearFaviconHostFailure(rawUrl: string): void {
+    const host = extractHost(rawUrl)
+    if (!host) return
+    clearDdgHostFailure(rawUrl)
+    const cache = readBoundedCache(FAIL_CACHE_KEY)
+    const k0 = `${host}|0`
+    const k1 = `${host}|1`
+    let changed = false
+    if (k0 in cache) {
+        delete cache[k0]
+        changed = true
+    }
+    if (k1 in cache) {
+        delete cache[k1]
+        changed = true
+    }
+    if (changed) {
+        writeBoundedCache(FAIL_CACHE_KEY, cache)
+    }
+}
+
+export function clearAllFaviconFailures(): void {
+    try {
+        localStorage.removeItem(FAIL_CACHE_KEY)
+        localStorage.removeItem(DDG_CACHE_KEY)
+    } catch {
+        // Ignore private-mode storage errors
     }
 }
 
@@ -221,6 +270,9 @@ export function loadFaviconWithFallback(
     const token = String(++nextIconLoadToken)
     img.dataset.iconLoadId = token
     const fallbackSvg = createMonogramSvgDataUri(title, rawUrl)
+    if (options.refresh) {
+        clearFaviconHostFailure(rawUrl)
+    }
     const candidates = buildFaviconCandidates(rawUrl, options.onlineEnhance, options.refresh)
     const isOnline = options.online ?? navigator.onLine
 
@@ -249,6 +301,10 @@ export function loadFaviconWithFallback(
         commit(fallbackSvg)
         return
     }
+    if (!options.refresh && isFaviconHostFailed(rawUrl, options.onlineEnhance)) {
+        commit(fallbackSvg)
+        return
+    }
 
     // Keep already-visible icons painted while probing new candidates on refresh/toggle
     const hasLoadedImage = img.complete && img.naturalWidth > 0 && Boolean(img.getAttribute('src'))
@@ -262,6 +318,7 @@ export function loadFaviconWithFallback(
             return
         }
         if (index >= candidates.length) {
+            markFaviconHostFailed(rawUrl, options.onlineEnhance)
             commit(fallbackSvg)
             return
         }
@@ -288,9 +345,7 @@ export function loadFaviconWithFallback(
                 return
             }
             if (probe.naturalWidth > 0) {
-                if (isDdg) {
-                    clearDdgHostFailure(rawUrl)
-                }
+                clearFaviconHostFailure(rawUrl)
                 commit(candidate)
                 return
             }

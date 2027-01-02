@@ -5,47 +5,47 @@ export type DaylightSlot = 'morning' | 'noon' | 'evening' | 'night'
 export const BUILTIN_DAYLIGHT_IMAGES: Record<DaylightSlot, BackgroundImage> = {
     morning: {
         format: 'image',
-        color: '#2c3a47',
+        color: '#5a5a5f',
         urls: {
             full: 'src/assets/wallpapers/daylight-morning.jpg',
             small: 'src/assets/wallpapers/daylight-morning.jpg',
         },
         name: 'Daylight Morning',
         city: 'LumenTab',
-        username: 'LumenTab',
+        username: 'Pudelek',
     },
     noon: {
         format: 'image',
-        color: '#233b4d',
+        color: '#7a7e83',
         urls: {
             full: 'src/assets/wallpapers/daylight-noon.jpg',
             small: 'src/assets/wallpapers/daylight-noon.jpg',
         },
         name: 'Daylight Noon',
         city: 'LumenTab',
-        username: 'LumenTab',
+        username: 'Michal Klajban',
     },
     evening: {
         format: 'image',
-        color: '#2a2438',
+        color: '#906d61',
         urls: {
             full: 'src/assets/wallpapers/daylight-evening.jpg',
             small: 'src/assets/wallpapers/daylight-evening.jpg',
         },
         name: 'Daylight Evening',
         city: 'LumenTab',
-        username: 'LumenTab',
+        username: 'NicolasAlbuquerqueWolf',
     },
     night: {
         format: 'image',
-        color: '#111927',
+        color: '#3b4d69',
         urls: {
             full: 'src/assets/wallpapers/daylight-night.jpg',
             small: 'src/assets/wallpapers/daylight-night.jpg',
         },
         name: 'Daylight Night',
         city: 'LumenTab',
-        username: 'LumenTab',
+        username: 'Pravin Mishra',
     },
 }
 

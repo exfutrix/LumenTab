@@ -10,7 +10,8 @@ export function toggleCredits(backgrounds: Backgrounds): void {
     const domsave = document.getElementById('b_interface-background-download')
 
     switch (backgrounds.type) {
-        case 'color': {
+        case 'color':
+        case 'aurora': {
             domcontainer?.classList.remove('shown')
             return
         }
@@ -139,6 +140,9 @@ export function updateCredits(image?: Background): void {
         domlocation.href = image.page
         domlocation.target = '_blank'
         domlocation.rel = 'noopener noreferrer'
+        domartist.href = image.page
+        domartist.target = '_blank'
+        domartist.rel = 'noopener noreferrer'
     }
 
     domcredit.textContent = ''

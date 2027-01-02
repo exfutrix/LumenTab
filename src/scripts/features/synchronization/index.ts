@@ -1,7 +1,6 @@
 import { findGistId, isGistTokenValid, retrieveGist, sendGist, setGistStatus } from './gist.ts'
 import { buildBackgroundUrls, parseUrlList } from '../backgrounds/urls.ts'
 import { filterData } from '../../compatibility/apply.ts'
-import { isDistantUrlValid, receiveFromURL } from './url.ts'
 import { onSettingsLoad } from '../../utils/onsettingsload.ts'
 import { networkForm } from '../../shared/form.ts'
 import { fadeOut } from '../../shared/dom.ts'
@@ -25,7 +24,6 @@ interface SyncUpdate {
 }
 
 const gistsyncform = networkForm('f_gistsync')
-const urlsyncform = networkForm('f_urlsync')
 
 export function synchronization(init?: Local, update?: SyncUpdate): void {
     if (init) {
@@ -79,30 +77,6 @@ async function updateSyncOption(update: SyncUpdate): Promise<void> {
                 gistsyncform.warn(err as string)
             }
         }
-
-        if (local.syncType === 'url') {
-            urlsyncform.load()
-
-            try {
-                const incoming = { ...await receiveFromURL(local.distantUrl) }
-                if ('lumentabAddons' in incoming) {
-                    importAddonConfig(incoming.lumentabAddons)
-                    delete incoming.lumentabAddons
-                }
-                const merged = filterData('import', data, incoming)
-                await storage.sync.clear()
-                await storage.sync.set(merged)
-                if (merged.backgrounds?.type === 'urls') {
-                    const urls = parseUrlList(merged.backgrounds.urls ?? '')
-                    if (urls.length > 0) {
-                        storage.local.set({ backgroundUrls: buildBackgroundUrls(urls) })
-                    }
-                }
-                fadeOut()
-            } catch (err) {
-                urlsyncform.warn(err as string)
-            }
-        }
     }
 
     if (update.up) {
@@ -144,13 +118,6 @@ async function updateSyncOption(update: SyncUpdate): Promise<void> {
         return
     }
 
-    if (update.url === '') {
-        local.distantUrl = ''
-        storage.local.remove('distantUrl')
-        toggleSyncSettingsOption(local)
-        return
-    }
-
     if (update.gistToken) {
         if (!(await requestDataCollectionPermission('authenticationInfo'))) {
             gistsyncform.warn('Permission denied')
@@ -175,21 +142,6 @@ async function updateSyncOption(update: SyncUpdate): Promise<void> {
             toggleSyncSettingsOption(local)
         } catch (error) {
             gistsyncform.warn(error as string)
-        }
-    }
-
-    if (update.url) {
-        urlsyncform.load()
-
-        try {
-            await receiveFromURL(update.url)
-            urlsyncform.accept('i_urlsync', update.url)
-
-            local.distantUrl = update.url
-            storage.local.set({ distantUrl: update.url })
-            toggleSyncSettingsOption(local)
-        } catch (error) {
-            urlsyncform.warn(error as string)
         }
     }
 
@@ -227,24 +179,17 @@ async function handleStoragePersistence(type?: SyncType): Promise<boolean | unde
 async function toggleSyncSettingsOption(local?: Local): Promise<void> {
     const gistId = local?.gistId
     const gistToken = local?.gistToken
-    const distantUrl = local?.distantUrl
-    const type = local?.syncType
+    const type = local?.syncType === 'url' ? 'off' : local?.syncType
 
     const iGistsync = document.querySelector<HTMLInputElement>('#i_gistsync')
-    const iUrlsync = document.querySelector<HTMLInputElement>('#i_urlsync')
     const bGistdown = document.querySelector<HTMLInputElement>('#b_gistdown')
     const bGistup = document.querySelector<HTMLInputElement>('#b_gistup')
-    const bUrldown = document.querySelector<HTMLInputElement>('#b_urldown')
 
     bGistdown?.setAttribute('disabled', '')
-    bUrldown?.setAttribute('disabled', '')
     bGistup?.setAttribute('disabled', '')
 
     if (iGistsync && gistToken) {
         iGistsync.value = gistToken
-    }
-    if (iUrlsync && distantUrl) {
-        iUrlsync.value = distantUrl
     }
 
     const choseStoragePersistence = localStorage.choseStoragePersistence === 'true'
@@ -253,7 +198,6 @@ async function toggleSyncSettingsOption(local?: Local): Promise<void> {
     switch (type) {
         case 'off':
         case 'browser': {
-            document.getElementById('url-sync')?.classList.remove('shown')
             document.getElementById('sync-freq')?.classList.remove('shown')
             document.getElementById('gist-sync')?.classList.remove('shown')
             break
@@ -261,7 +205,6 @@ async function toggleSyncSettingsOption(local?: Local): Promise<void> {
 
         case 'gist': {
             document.getElementById('gist-sync')?.classList.add('shown')
-            document.getElementById('url-sync')?.classList.remove('shown')
             document.getElementById('disabled-sync')?.classList.remove('shown')
 
             const allowed = await hasDataCollectionPermission('authenticationInfo')
@@ -279,18 +222,6 @@ async function toggleSyncSettingsOption(local?: Local): Promise<void> {
             break
         }
 
-        case 'url': {
-            document.getElementById('url-sync')?.classList.add('shown')
-            document.getElementById('gist-sync')?.classList.remove('shown')
-            document.getElementById('disabled-sync')?.classList.remove('shown')
-
-            if (await isDistantUrlValid(distantUrl)) {
-                bUrldown?.removeAttribute('disabled')
-            }
-
-            break
-        }
-
         default:
     }
 }
@@ -298,7 +229,7 @@ async function toggleSyncSettingsOption(local?: Local): Promise<void> {
 // Type check
 
 function isSyncType(val = ''): val is SyncType {
-    return ['browser', 'gist', 'url', 'off'].includes(val)
+    return ['browser', 'gist', 'off'].includes(val)
 }
 
 // function isSyncFreq(val: string): val is SyncFreq {
